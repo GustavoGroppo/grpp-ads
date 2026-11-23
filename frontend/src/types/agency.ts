@@ -1,0 +1,104 @@
+export type ClientStatus = 'ativo' | 'pausado' | 'cancelado'
+
+export interface BrandColors {
+  primary: string
+  secondary: string
+  accent: string
+}
+
+export interface Client {
+  id: string
+  name: string
+  niche: string
+  monthly_fee: number
+  billing_day: number
+  status: ClientStatus
+  website_url: string
+  google_ads_id: string
+  ga4_property_id: string
+  meta_ads_id: string
+  brand_colors: BrandColors
+  tone_of_voice: string
+  logo_url: string
+  notes: string
+  created_at: string
+}
+
+export type ClientInput = Omit<Client, 'id' | 'created_at'>
+
+export type ProspectStage =
+  | 'novo'
+  | 'contato_feito'
+  | 'reuniao'
+  | 'proposta'
+  | 'fechado'
+  | 'perdido'
+
+export interface Prospect {
+  id: string
+  company_name: string
+  niche: string
+  city: string
+  phone: string
+  website_url: string
+  google_rating: number | null
+  reviews_count: number
+  stage: ProspectStage
+  audit_notes: string
+  converted_client_id: string | null
+  created_at: string
+}
+
+export type ProspectInput = Omit<Prospect, 'id' | 'created_at' | 'converted_client_id'>
+
+export interface PlaceCandidate {
+  company_name: string
+  niche: string
+  city: string
+  phone: string
+  website_url: string
+  google_rating: number | null
+  reviews_count: number
+  opportunities: string[]
+}
+
+export interface PlacesSearchResult {
+  is_mock: boolean
+  query: string
+  results: PlaceCandidate[]
+}
+
+export interface PitchResult {
+  is_mock: boolean
+  message: string
+  audit_points: string[]
+}
+
+export type ModuleId =
+  | 'dashboard_clientes'
+  | 'prospeccao'
+  | 'performance'
+  | 'relatorios'
+  | 'estudio_criativo'
+
+export const PROSPECT_STAGES: ReadonlyArray<{
+  id: ProspectStage
+  label: string
+  dotColor: string
+}> = [
+  { id: 'novo', label: 'Novo', dotColor: 'bg-zinc-400' },
+  { id: 'contato_feito', label: 'Contato Feito', dotColor: 'bg-blue-400' },
+  { id: 'reuniao', label: 'Reunião', dotColor: 'bg-sky-400' },
+  { id: 'proposta', label: 'Proposta', dotColor: 'bg-amber-400' },
+  { id: 'fechado', label: 'Fechado', dotColor: 'bg-emerald-400' },
+  { id: 'perdido', label: 'Perdido', dotColor: 'bg-rose-400' },
+]
+
+export const CLIENT_STATUS_OPTIONS: ReadonlyArray<{
+  value: ClientStatus
+  label: string
+}> = [
+  { value: 'ativo', label: 'Ativo' },
+  { value: 'pausado', label: 'Pausado' },
+  { value: 'cancelado', label: 'Cancelado' },
+]

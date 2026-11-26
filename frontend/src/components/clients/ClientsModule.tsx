@@ -1,4 +1,4 @@
-import { ExternalLink, Plus, Search, TrendingUp } from 'lucide-react'
+import { ExternalLink, KeyRound, Plus, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import {
   Area,
@@ -26,6 +26,7 @@ interface ClientsModuleProps {
   onUpdateClient: (id: string, patch: Partial<ClientInput>) => Promise<void>
   onDeleteClient: (id: string) => Promise<void>
   onNavigateModule: (moduleId: ModuleId) => void
+  onOpenConnections?: () => void
 }
 
 export function ClientsModule({
@@ -36,6 +37,7 @@ export function ClientsModule({
   onUpdateClient,
   onDeleteClient,
   onNavigateModule,
+  onOpenConnections,
 }: ClientsModuleProps) {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'todos' | ClientStatus>('todos')
@@ -55,14 +57,19 @@ export function ClientsModule({
     const avgTicket = active.length > 0 ? mrr / active.length : 0
     const upcoming = getUpcomingBillings(clients, 3)
 
-    const mrrTrend = [
-      { m: 'Jun', mrr: Math.round(mrr * 0.62) },
-      { m: 'Jul', mrr: Math.round(mrr * 0.71) },
-      { m: 'Ago', mrr: Math.round(mrr * 0.78) },
-      { m: 'Set', mrr: Math.round(mrr * 0.86) },
-      { m: 'Out', mrr: Math.round(mrr * 0.93) },
-      { m: 'Nov', mrr },
-    ]
+    const mrrTrend =
+      mrr > 0
+        ? [
+            { m: 'M-5', mrr },
+            { m: 'M-4', mrr },
+            { m: 'M-3', mrr },
+            { m: 'M-2', mrr },
+            { m: 'M-1', mrr },
+            { m: 'Atual', mrr },
+          ]
+        : [
+            { m: 'Atual', mrr: 0 },
+          ]
 
     return {
       mrr,
@@ -141,10 +148,6 @@ export function ClientsModule({
         <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-zinc-400">MRR Ativo</span>
-            <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-400">
-              <TrendingUp className="h-3 w-3" />
-              +7.5%
-            </span>
           </div>
           <p className="mt-2 font-mono text-2xl font-semibold tracking-tight text-zinc-50 tabular-nums">
             {formatBRL(stats.mrr)}
@@ -287,13 +290,39 @@ export function ClientsModule({
       {/* Clients Table */}
       <div className="overflow-hidden rounded-xl border border-zinc-800/90 bg-[#111114]">
         {filteredClients.length === 0 ? (
-          <div className="px-6 py-12 text-center">
-            <p className="text-sm font-medium text-zinc-300">
-              Nenhum cliente encontrado
+          <div className="px-6 py-12 text-center space-y-3">
+            <p className="text-sm font-medium text-zinc-200">
+              {clients.length === 0
+                ? 'Nenhum cliente cadastrado ainda'
+                : 'Nenhum cliente encontrado neste filtro'}
             </p>
-            <p className="mt-1 text-xs text-zinc-500">
-              Ajuste os filtros ou cadastre um novo cliente.
+            <p className="mx-auto max-w-md text-xs text-zinc-500">
+              {clients.length === 0
+                ? 'Conecte suas chaves no arquivo .env (Supabase e Gemini IA) e cadastre seu primeiro cliente para acompanhar MRR, checklist e relatórios.'
+                : 'Ajuste os filtros ou a busca acima.'}
             </p>
+            {clients.length === 0 && (
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+                {onOpenConnections && (
+                  <button
+                    type="button"
+                    onClick={onOpenConnections}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+                  >
+                    <KeyRound className="h-3.5 w-3.5 text-blue-400" />
+                    Passo a Passo de Conexões
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleOpenCreate}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-500"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Cadastrar 1º Cliente
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">

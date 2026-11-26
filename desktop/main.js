@@ -1,8 +1,10 @@
-const { app, BrowserWindow, shell } = require('electron')
+const { app, BrowserWindow, Menu, nativeTheme, shell } = require('electron')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const http = require('node:http')
 const path = require('node:path')
+
+nativeTheme.themeSource = 'dark'
 
 const BACKEND_PORT = 8000
 const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`
@@ -94,6 +96,8 @@ function stopBackend() {
 }
 
 async function createWindow() {
+  Menu.setApplicationMenu(null)
+
   mainWindow = new BrowserWindow({
     width: 1380,
     height: 860,
@@ -102,6 +106,16 @@ async function createWindow() {
     title: 'Agency OS',
     backgroundColor: '#09090b',
     autoHideMenuBar: true,
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' }
+      : {
+          titleBarStyle: 'hidden',
+          titleBarOverlay: {
+            color: '#09090b',
+            symbolColor: '#e4e4e7',
+            height: 34,
+          },
+        }),
     icon: path.join(__dirname, 'assets', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -109,6 +123,8 @@ async function createWindow() {
       nodeIntegration: false,
     },
   })
+
+  mainWindow.setMenuBarVisibility(false)
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url)

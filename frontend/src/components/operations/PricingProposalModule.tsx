@@ -128,13 +128,13 @@ const PRESET_PACKAGES = [
 
 export function PricingProposalModule({ prospects }: PricingProposalModuleProps) {
   const [clientName, setClientName] = useState(
-    prospects[0]?.company_name || 'Clínica OrtoMais',
+    prospects[0]?.company_name || '',
   )
   const [niche, setNiche] = useState(
-    prospects[0]?.niche || 'Ortopedia e Fisioterapia',
+    prospects[0]?.niche || '',
   )
-  const [city, setCity] = useState(prospects[0]?.city || 'Campinas, SP')
-  const [activePreset, setActivePreset] = useState<string>('tracao')
+  const [city, setCity] = useState(prospects[0]?.city || '')
+  const [activePreset, setActivePreset] = useState<string>('')
   const [services, setServices] = useState<ServicePillar[]>([
     'landing_page',
     'google_ads',
@@ -143,33 +143,33 @@ export function PricingProposalModule({ prospects }: PricingProposalModuleProps)
   const [mode, setMode] = useState<ProposalMode>('commercial')
 
   // Setup único
-  const [setupLp, setSetupLp] = useState(1800)
-  const [setupAds, setSetupAds] = useState(700)
-  const [setupGbp, setSetupGbp] = useState(600)
-  const [setupAutomation, setSetupAutomation] = useState(900)
+  const [setupLp, setSetupLp] = useState(0)
+  const [setupAds, setSetupAds] = useState(0)
+  const [setupGbp, setSetupGbp] = useState(0)
+  const [setupAutomation, setSetupAutomation] = useState(0)
   const [setupDiscountPct, setSetupDiscountPct] = useState(0)
 
   // Mensalidade recorrente agência
-  const [monthlyAdsFee, setMonthlyAdsFee] = useState(1500)
-  const [monthlyLpHostingFee, setMonthlyLpHostingFee] = useState(180)
-  const [monthlyGbpFee, setMonthlyGbpFee] = useState(400)
-  const [monthlyAutomationFee, setMonthlyAutomationFee] = useState(300)
+  const [monthlyAdsFee, setMonthlyAdsFee] = useState(0)
+  const [monthlyLpHostingFee, setMonthlyLpHostingFee] = useState(0)
+  const [monthlyGbpFee, setMonthlyGbpFee] = useState(0)
+  const [monthlyAutomationFee, setMonthlyAutomationFee] = useState(0)
 
   // Custos diretos pagos pelo cliente
-  const [adSpendBudget, setAdSpendBudget] = useState(1500)
-  const [domainYearlyCost, setDomainYearlyCost] = useState(40)
-  const [hostingMonthlyCost, setHostingMonthlyCost] = useState(49)
+  const [adSpendBudget, setAdSpendBudget] = useState(0)
+  const [domainYearlyCost, setDomainYearlyCost] = useState(0)
+  const [hostingMonthlyCost, setHostingMonthlyCost] = useState(0)
 
   // Margem interna solo-founder
   const [taxRatePct, setTaxRatePct] = useState(6)
-  const [internalToolCost, setInternalToolCost] = useState(120)
-  const [internalHoursPerMonth, setInternalHoursPerMonth] = useState(8)
+  const [internalToolCost, setInternalToolCost] = useState(0)
+  const [internalHoursPerMonth, setInternalHoursPerMonth] = useState(0)
 
   // Simulador de ROI para reunião
   const [estimatedCpc, setEstimatedCpc] = useState(2.2)
   const [lpConversionRate, setLpConversionRate] = useState(8)
   const [closeRate, setCloseRate] = useState(20)
-  const [avgTicket, setAvgTicket] = useState(850)
+  const [avgTicket, setAvgTicket] = useState(0)
 
   // Condições
   const [validityDays, setValidityDays] = useState(7)
@@ -223,16 +223,18 @@ export function PricingProposalModule({ prospects }: PricingProposalModuleProps)
 
     // Simulador ROI
     const clicks =
-      activeSet.has('google_ads') && estimatedCpc > 0
+      activeSet.has('google_ads') && estimatedCpc > 0 && adSpendBudget > 0
         ? Math.round(adSpendBudget / estimatedCpc)
-        : 220
-    const leads = Math.max(1, Math.round((clicks * lpConversionRate) / 100))
-    const sales = Math.max(1, Math.round((leads * closeRate) / 100))
+        : 0
+    const leads = clicks > 0 ? Math.round((clicks * lpConversionRate) / 100) : 0
+    const sales = leads > 0 ? Math.round((leads * closeRate) / 100) : 0
     const revenue = sales * avgTicket
     const roiMultiple =
       ongoingMonthlyClient > 0 ? revenue / ongoingMonthlyClient : 0
     const paybackDays =
-      revenue > 0 ? Math.max(3, Math.round((firstMonthTotalClient / revenue) * 30)) : 30
+      revenue > 0 && firstMonthTotalClient > 0
+        ? Math.max(3, Math.round((firstMonthTotalClient / revenue) * 30))
+        : 0
 
     const pieData = [
       { name: 'Fee Agência (MRR)', value: totalMonthlyAgency, color: '#3b82f6' },

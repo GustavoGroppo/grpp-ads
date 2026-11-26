@@ -92,6 +92,16 @@ export function SiteMonitorTab({ clients }: SiteMonitorTabProps) {
 
       {/* Results Table */}
       <div className="overflow-hidden rounded-xl border border-zinc-800/90 bg-[#111114]">
+        {results.length === 0 ? (
+          <div className="px-6 py-12 text-center">
+            <p className="text-sm font-medium text-zinc-200">
+              Nenhum site cadastrado para monitoramento
+            </p>
+            <p className="mt-1 text-xs text-zinc-500">
+              Cadastre clientes com URL do site na aba Dashboard &amp; Clientes e clique em Executar Varredura.
+            </p>
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left">
             <thead>
@@ -279,6 +289,7 @@ export function SiteMonitorTab({ clients }: SiteMonitorTabProps) {
             </tbody>
           </table>
         </div>
+        )}
       </div>
     </div>
   )

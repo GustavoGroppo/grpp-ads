@@ -11,7 +11,7 @@ import type {
   SiteMonitorResult,
 } from '../types/agency'
 
-const CHECKLIST_STORAGE_KEY = 'agency_os_checklists_v1'
+const CHECKLIST_STORAGE_KEY = 'agency_os_checklists_v2'
 
 export const PILLAR_LABELS: Record<ServicePillar, string> = {
   landing_page: 'Landing Page',
@@ -347,36 +347,56 @@ export const operationsService = {
       // Fallback local
     }
 
-    const totalSpend = params.metrics.reduce((s, m) => s + m.spend, 0) || 4500
-    const totalClicks = params.metrics.reduce((s, m) => s + m.clicks, 0) || 2100
-    const totalConv = params.metrics.reduce((s, m) => s + m.conversions, 0) || 88
-    const convRate = (totalConv / totalClicks) * 100
-    const avgCpc = totalSpend / totalClicks
-    const cpl = totalSpend / totalConv
+    const totalSpend = params.metrics.reduce((s, m) => s + m.spend, 0)
+    const totalClicks = params.metrics.reduce((s, m) => s + m.clicks, 0)
+    const totalConv = params.metrics.reduce((s, m) => s + m.conversions, 0)
+    const convRate = totalClicks > 0 ? (totalConv / totalClicks) * 100 : 0
+    const avgCpc = totalClicks > 0 ? totalSpend / totalClicks : 0
+    const cpl = totalConv > 0 ? totalSpend / totalConv : 0
+
+    let score = 40
+    if (params.is_https) score += 15
+    if (params.has_whatsapp_cta) score += 20
+    if (params.has_google_tag) score += 15
+    if (params.metrics.length > 0 && convRate >= 3) score += 10
 
     return {
-      health_score: 91,
-      health_label: '10/10 · Operação Otimizada',
+      health_score: score,
+      health_label:
+        params.metrics.length === 0
+          ? 'Aguardando métricas reais para análise completa'
+          : score >= 85
+            ? '10/10 · Operação Otimizada'
+            : 'Ajustes Técnicos Recomendados',
       kpis_summary: {
-        'CTR Estimado': '4.45%',
+        'Investimento Registrado': `R$ ${totalSpend.toFixed(2).replace('.', ',')}`,
         'Taxa de Conversão': `${convRate.toFixed(2)}%`,
         'CPC Médio': `R$ ${avgCpc.toFixed(2).replace('.', ',')}`,
         'Custo por Lead (CPL)': `R$ ${cpl.toFixed(2).replace('.', ',')}`,
       },
-      suggestions: [
-        {
-          severity: 'ok',
-          area: 'Conversão da Landing Page',
-          diagnosis: `Taxa de conversão em ${convRate.toFixed(2)}% indica forte alinhamento entre anúncio e página.`,
-          action: 'Escalar em +15% o orçamento nos dias de maior fechamento.',
-        },
-        {
-          severity: 'media',
-          area: 'Termos de Pesquisa',
-          diagnosis: 'Recomendada auditoria semanal de termos para manter CPC sob controle.',
-          action: 'Negativar buscas amplas de curiosos e focar em correspondência exata.',
-        },
-      ],
+      suggestions:
+        params.metrics.length === 0
+          ? [
+              {
+                severity: 'media',
+                area: 'Histórico de Métricas',
+                diagnosis:
+                  'Nenhum snapshot mensal foi registrado para este cliente ainda.',
+                action:
+                  'Lance os primeiros dados na aba Performance & Gráficos (ou importe um CSV) para avaliação contínua de CPC e CPL.',
+              },
+            ]
+          : [
+              {
+                severity: convRate >= 4 ? 'ok' : 'media',
+                area: 'Conversão da Landing Page',
+                diagnosis: `Taxa de conversão atual em ${convRate.toFixed(2)}%.`,
+                action:
+                  convRate >= 4
+                    ? 'Manter escala controlada nos termos com melhor CPL.'
+                    : 'Revisar alinhamento entre headline da Landing Page e termos exatos.',
+              },
+            ],
     }
   },
 

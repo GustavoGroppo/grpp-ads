@@ -216,6 +216,29 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
     setTimeout(() => setCopiedCaption(false), 1800)
   }
 
+  if (clients.length === 0) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
+            Estúdio Criativo (Instagram Ads & Reels)
+          </h1>
+          <p className="mt-1 text-sm text-zinc-400">
+            Puxa automaticamente o nicho, tom de voz e paleta de cores do cliente para gerar artes estáticas (PNG) e roteiros de Reels.
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] px-6 py-12 text-center">
+          <p className="text-sm font-medium text-zinc-200">
+            Nenhum cliente cadastrado ainda
+          </p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Cadastre um cliente com Brand Kit na aba Dashboard &amp; Clientes para criar artes e roteiros com a marca dele.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}

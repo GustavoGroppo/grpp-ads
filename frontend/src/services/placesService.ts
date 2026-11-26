@@ -1,10 +1,8 @@
 import { API_BASE_URL } from '../lib/supabase'
 import type {
   BrandColors,
-  PlaceCandidate,
   PlacesSearchResult,
   Prospect,
-  SiteAuditReport,
   SiteShowcaseResult,
 } from '../types/agency'
 
@@ -251,83 +249,6 @@ export function buildLocalShowcase(
   }
 }
 
-function buildLocalAuditedDiscovery(niche: string, city: string): PlacesSearchResult {
-  const cleanNiche = niche.trim() || 'Clínica Odontológica'
-  const cleanCity = city.trim() || 'Campinas, SP'
-  const titleNiche = cleanNiche.charAt(0).toUpperCase() + cleanNiche.slice(1)
-  const palette = pickPaletteForNiche(cleanNiche)
-
-  const buildAudit = (hasSite: boolean, score: number, issues: string[]): SiteAuditReport => ({
-    has_website: hasSite,
-    is_https: hasSite,
-    reachable: hasSite,
-    page_title: hasSite ? `${titleNiche}` : '',
-    meta_description: '',
-    has_whatsapp_cta: hasSite,
-    has_google_tag: false,
-    has_meta_pixel: false,
-    detected_colors: palette,
-    opportunity_score: score,
-    issues,
-    pitch_hooks: [
-      'Criar site/landing page com a identidade visual da empresa',
-      'Integrar WhatsApp rastreável + Google Tag (GA4) + Meta Pixel',
-    ],
-  })
-
-  const candidates: PlaceCandidate[] = [
-    {
-      company_name: `${titleNiche} Essencial`,
-      niche: cleanNiche,
-      city: cleanCity,
-      phone: '(11) 98412-3301',
-      website_url: '',
-      google_rating: 4.8,
-      reviews_count: 9,
-      opportunities: ['Sem site', 'Sem Pixel/GA4', 'Poucas avaliações'],
-      audit: buildAudit(false, 95, [
-        'Sem site próprio cadastrado no Google Meu Negócio',
-        'Sem Landing Page com CTA para WhatsApp',
-        'Sem Google Tag (GA4) e sem Meta Pixel',
-      ]),
-    },
-    {
-      company_name: `Centro ${titleNiche} Nova Era`,
-      niche: cleanNiche,
-      city: cleanCity,
-      phone: '(11) 96331-8812',
-      website_url: '',
-      google_rating: 4.5,
-      reviews_count: 6,
-      opportunities: ['Sem site', 'Sem WhatsApp LP', 'Poucas avaliações'],
-      audit: buildAudit(false, 92, [
-        'Sem site próprio (depende apenas do Instagram)',
-        'Perde buscas diárias na rede de pesquisa do Google',
-      ]),
-    },
-    {
-      company_name: `Instituto ${titleNiche} Prime`,
-      niche: cleanNiche,
-      city: cleanCity,
-      phone: '(11) 97220-4190',
-      website_url: 'https://institutoprime.com.br',
-      google_rating: 4.1,
-      reviews_count: 14,
-      opportunities: ['Site sem Pixel/GA4', 'Nota abaixo de 4.2'],
-      audit: buildAudit(true, 78, [
-        'Site atual não possui Meta Pixel nem Google Tag instalados',
-        'Sem botão direto de WhatsApp rastreado para campanhas',
-      ]),
-    },
-  ]
-
-  return {
-    is_mock: true,
-    query: `${cleanNiche} em ${cleanCity}`,
-    results: candidates,
-  }
-}
-
 export const placesService = {
   async searchBusinesses(niche: string, city: string): Promise<PlacesSearchResult> {
     try {
@@ -344,7 +265,11 @@ export const placesService = {
 
       return (await response.json()) as PlacesSearchResult
     } catch {
-      return buildLocalAuditedDiscovery(niche, city)
+      return {
+        is_mock: false,
+        query: `${niche.trim()} em ${city.trim()}`.trim(),
+        results: [],
+      }
     }
   },
 

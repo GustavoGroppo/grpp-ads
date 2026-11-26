@@ -302,3 +302,22 @@ export const CLIENT_STATUS_OPTIONS: ReadonlyArray<{
   { value: 'pausado', label: 'Pausado' },
   { value: 'cancelado', label: 'Cancelado' },
 ]
+
+export interface SystemHealthStatus {
+  status: string
+  services: {
+    supabase_configured: boolean
+    gemini_configured: boolean
+    google_places_configured: boolean
+  }
+}
+
+declare global {
+  interface Window {
+    agencyDesktop?: {
+      isDesktopApp?: boolean
+      platform?: string
+    }
+  }
+}
+

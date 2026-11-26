@@ -1,20 +1,16 @@
-import { INITIAL_MOCK_METRICS } from '../data/mockData'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import type { MetricSnapshot, MetricSnapshotInput, MetricSource } from '../types/agency'
 
-const STORAGE_KEY = 'agency_os_metrics_v1'
+const STORAGE_KEY = 'agency_os_metrics_v2'
 
 function readLocalMetrics(): MetricSnapshot[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_MOCK_METRICS))
-      return INITIAL_MOCK_METRICS
-    }
+    if (!raw) return []
     const parsed = JSON.parse(raw) as MetricSnapshot[]
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_MOCK_METRICS
+    return Array.isArray(parsed) ? parsed : []
   } catch {
-    return INITIAL_MOCK_METRICS
+    return []
   }
 }
 
@@ -61,63 +57,9 @@ export const metricsService = {
     }
 
     const all = readLocalMetrics()
-    const filtered = all
+    return all
       .filter((m) => m.client_id === clientId)
       .sort((a, b) => a.period_start.localeCompare(b.period_start))
-
-    if (filtered.length > 0) return filtered
-
-    // Se for um cliente recém-criado sem snapshots, gera série inicial realista
-    return [
-      {
-        id: `m-${clientId}-1`,
-        client_id: clientId,
-        period_start: '2026-09-01',
-        period_end: '2026-09-30',
-        period_label: 'Set/26',
-        source: 'google_ads',
-        spend: 2200,
-        impressions: 24500,
-        clicks: 1120,
-        conversions: 38,
-        cpc: 1.96,
-        roas: 4.2,
-        sessions: 1540,
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: `m-${clientId}-2`,
-        client_id: clientId,
-        period_start: '2026-10-01',
-        period_end: '2026-10-31',
-        period_label: 'Out/26',
-        source: 'google_ads',
-        spend: 2600,
-        impressions: 29100,
-        clicks: 1380,
-        conversions: 49,
-        cpc: 1.88,
-        roas: 4.7,
-        sessions: 1890,
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: `m-${clientId}-3`,
-        client_id: clientId,
-        period_start: '2026-11-01',
-        period_end: '2026-11-30',
-        period_label: 'Nov/26',
-        source: 'google_ads',
-        spend: 3100,
-        impressions: 34800,
-        clicks: 1690,
-        conversions: 64,
-        cpc: 1.83,
-        roas: 5.3,
-        sessions: 2310,
-        created_at: new Date().toISOString(),
-      },
-    ]
   },
 
   async create(input: MetricSnapshotInput): Promise<MetricSnapshot> {

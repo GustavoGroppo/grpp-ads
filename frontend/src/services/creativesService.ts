@@ -7,7 +7,7 @@ import type {
   ReelsScene,
 } from '../types/agency'
 
-const STORAGE_KEY = 'agency_os_creatives_v1'
+const STORAGE_KEY = 'agency_os_creatives_v2'
 
 function readLocalCreatives(): CreativeItem[] {
   try {

@@ -21,7 +21,6 @@ export function PlacesSearchModal({
   const [onlyHighOpportunity, setOnlyHighOpportunity] = useState(false)
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState<PlaceCandidate[]>([])
-  const [isMock, setIsMock] = useState(false)
   const [hasSearched, setHasSearched] = useState(false)
   const [addingName, setAddingName] = useState<string | null>(null)
 
@@ -34,7 +33,6 @@ export function PlacesSearchModal({
     try {
       const response = await placesService.searchBusinesses(niche, city)
       setResults(response.results)
-      setIsMock(response.is_mock)
       setHasSearched(true)
     } finally {
       setSearching(false)
@@ -143,18 +141,16 @@ export function PlacesSearchModal({
             </div>
           ) : (
             <>
-              {isMock && (
-                <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 px-3 py-2 text-[11px] text-zinc-400">
-                  Modo Simulação ativo. Quando configurar{' '}
-                  <code className="font-mono text-zinc-200">GOOGLE_PLACES_API_KEY</code>{' '}
-                  no backend, o scraper fará a requisição HTTP real em cada site encontrado.
-                </div>
-              )}
-
               {displayedResults.length === 0 ? (
-                <p className="py-8 text-center text-xs text-zinc-500">
-                  Nenhuma empresa encontrada com esses critérios.
-                </p>
+                <div className="py-8 text-center space-y-1.5">
+                  <p className="text-xs font-medium text-zinc-300">
+                    Nenhuma empresa real encontrada para esta busca.
+                  </p>
+                  <p className="text-[11px] text-zinc-500">
+                    O radar usa busca gratuita via OpenStreetMap por padrão; para ampliar resultados com telefone e nota do Google Maps, conecte{' '}
+                    <code className="font-mono text-zinc-300">GOOGLE_PLACES_API_KEY</code> no arquivo <code className="font-mono text-zinc-300">.env</code>.
+                  </p>
+                </div>
               ) : (
                 displayedResults.map((item) => {
                   const alreadyInFunnel = existingNames.has(

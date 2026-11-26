@@ -1,8 +1,13 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+const hasLocalEnv = fs.existsSync(path.resolve(import.meta.dirname, '.env'))
+
 export default defineConfig({
+  envDir: hasLocalEnv ? '.' : '..',
   plugins: [react(), tailwindcss()],
   server: {
     host: '0.0.0.0',

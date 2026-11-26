@@ -54,18 +54,15 @@ const GBP_AUDIT_ITEMS = [
 export function GbpAuditorTab({ clients }: GbpAuditorTabProps) {
   const [selectedClientId, setSelectedClientId] = useState(clients[0]?.id ?? '')
   const [businessName, setBusinessName] = useState(
-    clients[0]?.name || 'Odonto Lumina',
+    clients[0]?.name ?? '',
   )
-  const [niche, setNiche] = useState(clients[0]?.niche || 'Odontologia Estética')
-  const [city, setCity] = useState('Campinas, SP')
+  const [niche, setNiche] = useState(clients[0]?.niche ?? '')
+  const [city, setCity] = useState('')
   const [websiteUrl, setWebsiteUrl] = useState(
-    clients[0]?.website_url || 'https://odontolumina.com.br',
+    clients[0]?.website_url ?? '',
   )
   const [placeIdOrUrl, setPlaceIdOrUrl] = useState('')
-  const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({
-    gbp_name: true,
-    gbp_primary_cat: true,
-  })
+  const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({})
   const [qrDataUrl, setQrDataUrl] = useState('')
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
@@ -139,6 +136,7 @@ export function GbpAuditorTab({ clients }: GbpAuditorTabProps) {
             onChange={(e) => handleSelectClient(e.target.value)}
             className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
           >
+            <option value="">Preencher manualmente</option>
             {clients.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}

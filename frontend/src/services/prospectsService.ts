@@ -1,21 +1,17 @@
-import { INITIAL_MOCK_PROSPECTS } from '../data/mockData'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import type { Client, ClientInput, Prospect, ProspectInput, ProspectStage } from '../types/agency'
 import { clientsService } from './clientsService'
 
-const STORAGE_KEY = 'agency_os_prospects_v1'
+const STORAGE_KEY = 'agency_os_prospects_v2'
 
 function readLocalProspects(): Prospect[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_MOCK_PROSPECTS))
-      return INITIAL_MOCK_PROSPECTS
-    }
+    if (!raw) return []
     const parsed = JSON.parse(raw) as Prospect[]
-    return Array.isArray(parsed) ? parsed : INITIAL_MOCK_PROSPECTS
+    return Array.isArray(parsed) ? parsed : []
   } catch {
-    return INITIAL_MOCK_PROSPECTS
+    return []
   }
 }
 

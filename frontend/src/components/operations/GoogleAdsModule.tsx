@@ -25,12 +25,12 @@ export function GoogleAdsModule({ clients }: GoogleAdsModuleProps) {
 
   // Generator state
   const [selectedClientId, setSelectedClientId] = useState(clients[0]?.id ?? '')
-  const [clientName, setClientName] = useState(clients[0]?.name ?? 'Odonto Lumina')
-  const [niche, setNiche] = useState(clients[0]?.niche ?? 'Odontologia Estética')
-  const [city, setCity] = useState('Campinas, SP')
+  const [clientName, setClientName] = useState(clients[0]?.name ?? '')
+  const [niche, setNiche] = useState(clients[0]?.niche ?? '')
+  const [city, setCity] = useState('')
   const [websiteUrl, setWebsiteUrl] = useState(clients[0]?.website_url ?? '')
   const [offerFocus, setOfferFocus] = useState('')
-  const [monthlyBudget, setMonthlyBudget] = useState(1800)
+  const [monthlyBudget, setMonthlyBudget] = useState(0)
   const [generating, setGenerating] = useState(false)
   const [plan, setPlan] = useState<AdsCampaignPlan | null>(null)
   const [copiedAll, setCopiedAll] = useState(false)
@@ -186,6 +186,7 @@ export function GoogleAdsModule({ clients }: GoogleAdsModuleProps) {
                   onChange={(e) => handleSelectGeneratorClient(e.target.value)}
                   className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100"
                 >
+                  <option value="">Preencher manualmente</option>
                   {clients.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -202,7 +203,8 @@ export function GoogleAdsModule({ clients }: GoogleAdsModuleProps) {
                   type="text"
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+                  placeholder="Nome da empresa"
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600"
                 />
               </div>
 
@@ -214,7 +216,8 @@ export function GoogleAdsModule({ clients }: GoogleAdsModuleProps) {
                   type="text"
                   value={niche}
                   onChange={(e) => setNiche(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+                  placeholder="Ex: Odontologia, Advogado"
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600"
                 />
               </div>
 
@@ -226,7 +229,8 @@ export function GoogleAdsModule({ clients }: GoogleAdsModuleProps) {
                   type="text"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
+                  placeholder="Ex: São Paulo, SP"
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600"
                 />
               </div>
 
@@ -480,6 +484,15 @@ export function GoogleAdsModule({ clients }: GoogleAdsModuleProps) {
               </div>
             </div>
           )}
+        </div>
+      ) : clients.length === 0 ? (
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] px-6 py-12 text-center">
+          <p className="text-sm font-medium text-zinc-200">
+            Nenhum cliente cadastrado para auditoria contínua
+          </p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Cadastre um cliente na aba Dashboard &amp; Clientes e lance métricas para avaliar saúde da campanha. Você ainda pode usar o Gerador pelo Site normalmente preenchendo manualmente.
+          </p>
         </div>
       ) : (
         /* Tab 2: Autoavaliador Contínuo */

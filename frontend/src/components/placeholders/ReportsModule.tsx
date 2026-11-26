@@ -250,6 +250,15 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
 
       {subTab === 'monitor' ? (
         <SiteMonitorTab clients={clients} />
+      ) : clients.length === 0 ? (
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] px-6 py-12 text-center">
+          <p className="text-sm font-medium text-zinc-200">
+            Nenhum cliente cadastrado ainda
+          </p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Cadastre seu primeiro cliente na aba Dashboard &amp; Clientes para gerar relatórios executivos em PDF.
+          </p>
+        </div>
       ) : (
         <>
 

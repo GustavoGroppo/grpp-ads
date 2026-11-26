@@ -27,13 +27,15 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
   )
   const [snapshots, setSnapshots] = useState<MetricSnapshot[]>([])
   const [showAddForm, setShowAddForm] = useState(false)
-  const [periodStart, setPeriodStart] = useState('2026-12-01')
+  const [periodStart, setPeriodStart] = useState(
+    () => `${new Date().toISOString().slice(0, 7)}-01`,
+  )
   const [source, setSource] = useState<MetricSource>('google_ads')
-  const [spend, setSpend] = useState(5400)
-  const [clicks, setClicks] = useState(3320)
-  const [conversions, setConversions] = useState(145)
-  const [sessions, setSessions] = useState(4510)
-  const roas = 7.1
+  const [spend, setSpend] = useState(0)
+  const [clicks, setClicks] = useState(0)
+  const [conversions, setConversions] = useState(0)
+  const [sessions, setSessions] = useState(0)
+  const roas = 0
   const [feedback, setFeedback] = useState('')
 
   const selectedClient = useMemo(
@@ -128,6 +130,29 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
   }
 
   const brandColor = selectedClient?.brand_colors.primary || '#3b82f6'
+
+  if (clients.length === 0) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
+            Performance & Histórico por Cliente
+          </h1>
+          <p className="mt-1 text-sm text-zinc-400">
+            Evolução mensal de Investimento, Cliques, Conversões, CPC, ROAS e Sessões.
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] px-6 py-12 text-center">
+          <p className="text-sm font-medium text-zinc-200">
+            Nenhum cliente cadastrado ainda
+          </p>
+          <p className="mt-1 text-xs text-zinc-500">
+            Cadastre seu primeiro cliente na aba Dashboard &amp; Clientes para lançar métricas mensais ou importar CSV.
+          </p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="space-y-6">

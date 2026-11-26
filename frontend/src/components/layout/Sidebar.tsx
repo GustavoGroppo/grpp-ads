@@ -4,6 +4,7 @@ import {
   Download,
   FileText,
   Kanban,
+  KeyRound,
   LayoutDashboard,
   Menu,
   Megaphone,
@@ -24,6 +25,8 @@ interface SidebarProps {
   onSelectModule: (moduleId: ModuleId) => void
   clientsCount: number
   prospectsCount: number
+  isDesktopApp: boolean
+  onOpenConnections: () => void
 }
 
 interface NavItem {
@@ -39,6 +42,8 @@ export function Sidebar({
   onSelectModule,
   clientsCount,
   prospectsCount,
+  isDesktopApp,
+  onOpenConnections,
 }: SidebarProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [installPrompt, setInstallPrompt] =
@@ -195,8 +200,8 @@ export function Sidebar({
         </nav>
       </div>
 
-      <div className="space-y-2.5 border-t border-zinc-800/80 pt-4 px-2.5">
-        {installPrompt && (
+      <div className="space-y-2.5 border-t border-zinc-800/80 pt-4 px-1.5">
+        {installPrompt && !isDesktopApp && (
           <button
             type="button"
             onClick={handleInstallApp}
@@ -207,24 +212,35 @@ export function Sidebar({
           </button>
         )}
 
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-zinc-500">Armazenamento</span>
-          <span className="inline-flex items-center gap-1.5 font-medium text-zinc-300">
+        <button
+          type="button"
+          onClick={onOpenConnections}
+          className="flex w-full items-center justify-between rounded-lg border border-zinc-800/80 bg-zinc-900/60 px-2.5 py-2 text-xs transition-colors hover:border-zinc-700 hover:bg-zinc-900"
+        >
+          <span className="inline-flex items-center gap-1.5 text-zinc-300 font-medium">
+            <KeyRound className="h-3.5 w-3.5 text-blue-400" />
+            Conexões &amp; Setup
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-zinc-400">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
                 isSupabaseConfigured ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
             />
-            {isSupabaseConfigured ? 'Supabase' : 'Mock Local'}
+            {isSupabaseConfigured ? 'Cloud' : 'Configurar'}
           </span>
-        </div>
+        </button>
       </div>
     </div>
   )
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-[#111114]/95 px-4 py-3 backdrop-blur lg:hidden">
+      <header
+        className={`sticky z-30 flex items-center justify-between border-b border-zinc-800 bg-[#111114]/95 px-4 py-3 backdrop-blur lg:hidden ${
+          isDesktopApp ? 'top-[34px]' : 'top-0'
+        }`}
+      >
         <div className="flex items-center gap-2">
           <span className="inline-block h-2 w-2 rounded-full bg-blue-500" />
           <span className="text-sm font-semibold tracking-tight text-zinc-50">
@@ -241,7 +257,11 @@ export function Sidebar({
         </button>
       </header>
 
-      <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-60">
+      <aside
+        className={`hidden lg:fixed lg:bottom-0 lg:left-0 lg:z-30 lg:block lg:w-60 ${
+          isDesktopApp ? 'lg:top-[34px]' : 'lg:top-0'
+        }`}
+      >
         {sidebarContent}
       </aside>
 

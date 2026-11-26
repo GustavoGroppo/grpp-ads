@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { ClientsModule } from './components/clients/ClientsModule'
+import { ConnectionsModal } from './components/layout/ConnectionsModal'
 import { Sidebar } from './components/layout/Sidebar'
 import { Toast, type ToastState } from './components/layout/Toast'
 import { GoogleAdsModule } from './components/operations/GoogleAdsModule'
@@ -19,13 +20,24 @@ import type {
   ProspectInput,
 } from './types/agency'
 
+const LEGACY_MOCK_STORAGE_KEYS = [
+  'agency_os_clients_v1',
+  'agency_os_prospects_v1',
+  'agency_os_metrics_v1',
+  'agency_os_reports_v1',
+  'agency_os_creatives_v1',
+  'agency_os_checklists_v1',
+]
+
 export function App() {
+  const isDesktopApp = Boolean(window.agencyDesktop?.isDesktopApp)
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard_clientes')
   const [clients, setClients] = useState<Client[]>([])
   const [prospects, setProspects] = useState<Prospect[]>([])
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [toast, setToast] = useState<ToastState | null>(null)
+  const [connectionsOpen, setConnectionsOpen] = useState(false)
 
   const showToast = useCallback(
     (
@@ -52,6 +64,10 @@ export function App() {
   )
 
   useEffect(() => {
+    for (const key of LEGACY_MOCK_STORAGE_KEYS) {
+      localStorage.removeItem(key)
+    }
+
     let mounted = true
     async function loadData() {
       try {
@@ -157,14 +173,31 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100">
+      {isDesktopApp && (
+        <div
+          className="fixed inset-x-0 top-0 z-50 flex h-[34px] items-center justify-between border-b border-zinc-900 bg-[#09090b] px-4 select-none"
+          style={{ WebkitAppRegion: 'drag' } as CSSProperties}
+        >
+          <div className="flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
+            <span className="text-[11px] font-medium tracking-tight text-zinc-400">
+              Agency OS
+            </span>
+          </div>
+          <div className="pr-32 text-[10px] text-zinc-600" />
+        </div>
+      )}
+
       <Sidebar
         activeModule={activeModule}
         onSelectModule={setActiveModule}
         clientsCount={clients.filter((c) => c.status === 'ativo').length}
         prospectsCount={prospects.filter((p) => p.stage !== 'perdido').length}
+        isDesktopApp={isDesktopApp}
+        onOpenConnections={() => setConnectionsOpen(true)}
       />
 
-      <main className="lg:pl-60">
+      <main className={`lg:pl-60 ${isDesktopApp ? 'pt-[34px]' : ''}`}>
         <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {loading ? (
             <div className="space-y-4">
@@ -187,6 +220,7 @@ export function App() {
                   onUpdateClient={handleUpdateClient}
                   onDeleteClient={handleDeleteClient}
                   onNavigateModule={setActiveModule}
+                  onOpenConnections={() => setConnectionsOpen(true)}
                 />
               )}
 
@@ -225,6 +259,11 @@ export function App() {
           )}
         </div>
       </main>
+
+      <ConnectionsModal
+        open={connectionsOpen}
+        onClose={() => setConnectionsOpen(false)}
+      />
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>

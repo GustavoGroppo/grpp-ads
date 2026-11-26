@@ -7,7 +7,7 @@ import type {
   ReportProfile,
 } from '../types/agency'
 
-const STORAGE_KEY = 'agency_os_reports_v1'
+const STORAGE_KEY = 'agency_os_reports_v2'
 
 function readLocalReports(): ClientReport[] {
   try {
@@ -55,25 +55,28 @@ export function buildDidacticAnalysis(
   )
 
   const totalSpend = metrics.reduce((s, m) => s + m.spend, 0)
-  const totalClicks = metrics.reduce((s, m) => s + m.clicks, 0) || 1840
-  const totalConv = metrics.reduce((s, m) => s + m.conversions, 0) || 92
-  const totalSessions = metrics.reduce((s, m) => s + m.sessions, 0) || 3420
+  const totalClicks = metrics.reduce((s, m) => s + m.clicks, 0)
+  const totalConv = metrics.reduce((s, m) => s + m.conversions, 0)
+  const totalSessions = metrics.reduce((s, m) => s + m.sessions, 0)
 
   // 1. MODO CLIENTE APENAS DE SITE / SEO LOCAL / GA4 (SEM GOOGLE ADS)
   if (resolvedProfile === 'website_only') {
     const organicRate =
-      totalSessions > 0 ? (totalConv / totalSessions) * 100 : 3.1
+      totalSessions > 0 ? (totalConv / totalSessions) * 100 : 0
     const sessionGrowth =
       metrics.length >= 2 && metrics[0].sessions > 0
         ? ((metrics[metrics.length - 1].sessions - metrics[0].sessions) /
             metrics[0].sessions) *
           100
-        : 36
+        : 0
 
     return {
       resolved_profile: 'website_only',
       headline: `Relatório de Performance do Site, SEO Local & GA4 — ${client.name}`,
-      overview: `No período ${periodLabel}, o site oficial da ${client.name} (${client.niche || 'Negócio Local'}) recebeu ${totalSessions.toLocaleString('pt-BR')} visitas rastreadas pelo Google Analytics 4 e gerou ${totalConv} cliques diretos no botão de WhatsApp/orçamento (taxa de conversão orgânica de ${organicRate.toFixed(1)}%), sem nenhum custo com anúncios pagos.`,
+      overview:
+        metrics.length === 0
+          ? `Nenhum snapshot mensal foi lançado ainda para ${client.name} (${periodLabel}). Registre os acessos do GA4 e cliques no WhatsApp na aba Performance para preencher o resumo executivo com dados reais.`
+          : `No período ${periodLabel}, o site oficial da ${client.name} (${client.niche || 'Negócio Local'}) recebeu ${totalSessions.toLocaleString('pt-BR')} visitas rastreadas pelo Google Analytics 4 e gerou ${totalConv} cliques diretos no botão de WhatsApp/orçamento (taxa de conversão orgânica de ${organicRate.toFixed(1)}%), sem nenhum custo com anúncios pagos.`,
       kpi_explanations: [
         {
           metric: `Sessões Totais no Site (GA4): ${totalSessions.toLocaleString('pt-BR')} visitas`,
@@ -95,49 +98,52 @@ export function buildDidacticAnalysis(
             'Todos os leads deste período vieram exclusivamente da autoridade do próprio site e presença local, sem gasto em mídia paga.',
         },
         {
-          metric: 'Saúde Técnica, Velocidade Mobile & SSL: 99,9% Online (HTTPS Ativo)',
+          metric: 'Saúde Técnica, Velocidade Mobile & SSL: HTTPS Verificado',
           meaning:
             'Monitoramento contínuo garantindo carregamento rápido no celular (4G/5G), certificado de segurança SSL ativo e rastreamento GA4 funcionando.',
         },
       ],
       highlights: [
-        `Crescimento de +${sessionGrowth.toFixed(0)}% no volume de acessos orgânicos ao site ao longo do período.`,
-        `${totalConv} contatos comerciais gerados diretamente pelo botão de WhatsApp do site com custo zero de mídia.`,
-        'Site 100% estável (99,9% de disponibilidade), seguro (HTTPS) e otimizado para celulares.',
+        `Variação de ${sessionGrowth >= 0 ? '+' : ''}${sessionGrowth.toFixed(0)}% no volume de acessos orgânicos ao site ao longo do período.`,
+        `${totalConv} contatos comerciais registrados diretamente pelo botão de WhatsApp do site com custo zero de mídia.`,
+        'Monitoramento de estabilidade (HTTPS) e foco em conversão para dispositivos móveis.',
       ],
       attention_points: [
-        'Mais de 82% dos visitantes acessam pelo celular — manter o atendimento ágil no WhatsApp garante o aproveitamento dos contatos orgânicos.',
-        `O site já converte ${organicRate.toFixed(1)}% de quem entra; porém, quem busca termos muito concorridos no topo do Google ainda vê anúncios patrocinados antes dos resultados orgânicos.`,
+        'Manter atendimento ágil no WhatsApp garante melhor aproveitamento dos contatos orgânicos captados pelo site.',
+        `O site converte atualmente ${organicRate.toFixed(1)}% de quem entra; termos muito disputados exibem anúncios antes do orgânico.`,
       ],
       next_steps: [
-        'Expandir o SEO Local do site adicionando novas perguntas frequentes (FAQ) e termos buscados na região.',
-        'Atualizar a seção de avaliações e fotos reais para elevar a conversão orgânica da página acima de 3,8%.',
-        'Oportunidade de Aceleração (Opcional): como o site já converte bem sozinho, ativar uma campanha enxuta de Google Ads pode dobrar o volume mensal de contatos.',
+        'Expandir o SEO Local do site adicionando perguntas frequentes (FAQ) e termos buscados na região.',
+        'Atualizar a seção de avaliações e fotos reais para elevar a conversão orgânica da página.',
+        'Avaliar ativação futura de Google Ads caso a meta mensal exija escala imediata.',
       ],
     }
   }
 
   // 2. MODO CLIENTE COM TRÁFEGO PAGO (GOOGLE ADS / META ADS) + SITE
-  const safeSpend = totalSpend || 26950
-  const avgCpc = totalClicks > 0 ? safeSpend / totalClicks : 1.81
-  const cpl = totalConv > 0 ? safeSpend / totalConv : 46.07
+  const safeSpend = totalSpend
+  const avgCpc = totalClicks > 0 ? safeSpend / totalClicks : 0
+  const cpl = totalConv > 0 ? safeSpend / totalConv : 0
   const avgRoas =
     metrics.length > 0
       ? metrics.reduce((s, m) => s + m.roas, 0) / metrics.length
-      : 5.8
-  const convRate = totalClicks > 0 ? (totalConv / totalClicks) * 100 : 3.9
+      : 0
+  const convRate = totalClicks > 0 ? (totalConv / totalClicks) * 100 : 0
 
   const growthPct =
     metrics.length >= 2 && metrics[0].conversions > 0
       ? ((metrics[metrics.length - 1].conversions - metrics[0].conversions) /
           metrics[0].conversions) *
         100
-      : 48
+      : 0
 
   return {
     resolved_profile: 'paid_media',
     headline: `Relatório Executivo de Tráfego Pago & Conversão — ${client.name}`,
-    overview: `No período ${periodLabel}, a operação de tráfego pago e conversão da ${client.name} (${client.niche || 'Negócio Local'}) gerou ${totalConv} conversões rastreadas a partir de ${totalClicks.toLocaleString('pt-BR')} cliques qualificados, mantendo um retorno médio (ROAS) de ${avgRoas.toFixed(1)}x e evolução consistente mês a mês.`,
+    overview:
+      metrics.length === 0
+        ? `Nenhum snapshot de campanha foi lançado ainda para ${client.name} (${periodLabel}). Registre ou importe o CSV de métricas na aba Performance para gerar os indicadores reais.`
+        : `No período ${periodLabel}, a operação de tráfego pago e conversão da ${client.name} (${client.niche || 'Negócio Local'}) gerou ${totalConv} conversões rastreadas a partir de ${totalClicks.toLocaleString('pt-BR')} cliques qualificados, mantendo um retorno médio (ROAS) de ${avgRoas.toFixed(1)}x.`,
     kpi_explanations: [
       {
         metric: `Investimento Total: R$ ${safeSpend.toLocaleString('pt-BR')}`,

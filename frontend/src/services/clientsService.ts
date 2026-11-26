@@ -1,20 +1,16 @@
-import { INITIAL_MOCK_CLIENTS } from '../data/mockData'
 import { STORAGE_BUCKET, isSupabaseConfigured, supabase } from '../lib/supabase'
 import type { Client, ClientInput } from '../types/agency'
 
-const STORAGE_KEY = 'agency_os_clients_v1'
+const STORAGE_KEY = 'agency_os_clients_v2'
 
 function readLocalClients(): Client[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_MOCK_CLIENTS))
-      return INITIAL_MOCK_CLIENTS
-    }
+    if (!raw) return []
     const parsed = JSON.parse(raw) as Client[]
-    return Array.isArray(parsed) ? parsed : INITIAL_MOCK_CLIENTS
+    return Array.isArray(parsed) ? parsed : []
   } catch {
-    return INITIAL_MOCK_CLIENTS
+    return []
   }
 }
 

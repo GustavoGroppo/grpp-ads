@@ -206,46 +206,4 @@ async def search_local_businesses(niche: str, city: str) -> PlacesSearchResponse
             results=osm_results,
         )
 
-    # 3. Fallback Mock caso a cidade/nicho não retorne resultados no OSM ou esteja sem internet
-    niche_label = niche.strip() or "Serviços Locais"
-    city_label = city.strip() or "São Paulo, SP"
-    mock_raw = [
-        {
-            "company_name": f"{niche_label.title()} Essencial",
-            "phone": "(11) 98412-3301",
-            "website_url": "",
-            "google_rating": 4.8,
-            "reviews_count": 9,
-        },
-        {
-            "company_name": f"Instituto {niche_label.title()} Prime",
-            "phone": "(11) 97220-4190",
-            "website_url": "https://institutoprime.com.br",
-            "google_rating": 4.1,
-            "reviews_count": 14,
-        },
-        {
-            "company_name": f"Centro {niche_label.title()} Nova Era",
-            "phone": "(11) 96331-8812",
-            "website_url": "",
-            "google_rating": 4.5,
-            "reviews_count": 6,
-        },
-    ]
-
-    results = [
-        PlaceCandidate(
-            company_name=item["company_name"],
-            niche=niche_label,
-            city=city_label,
-            phone=item["phone"],
-            website_url=item["website_url"],
-            google_rating=item["google_rating"],
-            reviews_count=item["reviews_count"],
-            opportunities=_compute_opportunities(
-                item["website_url"], item["google_rating"], item["reviews_count"]
-            ),
-        )
-        for item in mock_raw
-    ]
-    return PlacesSearchResponse(is_mock=True, query=query, results=results)
+    return PlacesSearchResponse(is_mock=False, query=query, results=[])

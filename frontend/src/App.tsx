@@ -2,11 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { ClientsModule } from './components/clients/ClientsModule'
 import { Sidebar } from './components/layout/Sidebar'
 import { Toast, type ToastState } from './components/layout/Toast'
+import { GoogleAdsModule } from './components/operations/GoogleAdsModule'
+import { PricingProposalModule } from './components/operations/PricingProposalModule'
 import { CreativeStudioModule } from './components/placeholders/CreativeStudioModule'
 import { PerformanceModule } from './components/placeholders/PerformanceModule'
 import { ReportsModule } from './components/placeholders/ReportsModule'
 import { ProspectsModule } from './components/prospects/ProspectsModule'
 import { clientsService } from './services/clientsService'
+import { operationsService } from './services/operationsService'
 import { prospectsService } from './services/prospectsService'
 import type {
   Client,
@@ -80,8 +83,9 @@ export function App() {
   // Client CRUD handlers
   const handleCreateClient = async (input: ClientInput) => {
     const created = await clientsService.create(input)
+    await operationsService.getChecklist(created)
     setClients((prev) => [created, ...prev])
-    showToast(`Cliente "${created.name}" adicionado.`)
+    showToast(`Cliente "${created.name}" adicionado com checklist de onboarding.`)
   }
 
   const handleUpdateClient = async (id: string, patch: Partial<ClientInput>) => {
@@ -104,7 +108,6 @@ export function App() {
   }
 
   const handleUpdateProspect = async (id: string, patch: Partial<ProspectInput>) => {
-    // Atualização otimista para o drag-and-drop do Kanban responder sem atraso visual
     const previous = prospects
     setProspects((prev) =>
       prev.map((p) => (p.id === id ? { ...p, ...patch } : p)),
@@ -133,12 +136,13 @@ export function App() {
   const handleConvertToClient = async (prospect: Prospect, clientInput: ClientInput) => {
     const { client, prospect: updatedProspect } =
       await prospectsService.convertToClient(prospect, clientInput)
+    await operationsService.getChecklist(client)
     setClients((prev) => [client, ...prev])
     setProspects((prev) =>
       prev.map((p) => (p.id === updatedProspect.id ? updatedProspect : p)),
     )
-    showToast(`"${client.name}" convertido para cliente ativo.`, {
-      actionLabel: 'Ver no CRM',
+    showToast(`"${client.name}" convertido com checklist de implantação pronto.`, {
+      actionLabel: 'Abrir Ficha',
       onAction: () => {
         setActiveModule('dashboard_clientes')
         setSelectedClientId(client.id)
@@ -188,6 +192,7 @@ export function App() {
 
               {activeModule === 'prospeccao' && (
                 <ProspectsModule
+                  clients={clients}
                   prospects={prospects}
                   onCreateProspect={handleCreateProspect}
                   onUpdateProspect={handleUpdateProspect}
@@ -195,6 +200,14 @@ export function App() {
                   onConvertToClient={handleConvertToClient}
                   onOpenConvertedClient={handleOpenConvertedClient}
                 />
+              )}
+
+              {activeModule === 'propostas_precos' && (
+                <PricingProposalModule prospects={prospects} />
+              )}
+
+              {activeModule === 'google_ads' && (
+                <GoogleAdsModule clients={clients} />
               )}
 
               {activeModule === 'performance' && (

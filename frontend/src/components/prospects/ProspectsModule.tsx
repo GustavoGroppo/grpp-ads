@@ -11,15 +11,17 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
-import { Plus, Search, Compass } from 'lucide-react'
+import { Compass, MapPin, Plus, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import {
   PROSPECT_STAGES,
+  type Client,
   type ClientInput,
   type Prospect,
   type ProspectInput,
   type ProspectStage,
 } from '../../types/agency'
+import { GbpAuditorTab } from '../operations/GbpAuditorTab'
 import { ConvertClientModal } from './ConvertClientModal'
 import { KanbanColumn } from './KanbanColumn'
 import { LeadDetailDrawer } from './LeadDetailDrawer'
@@ -28,6 +30,7 @@ import { PlacesSearchModal } from './PlacesSearchModal'
 import { ProspectCard } from './ProspectCard'
 
 interface ProspectsModuleProps {
+  clients: Client[]
   prospects: Prospect[]
   onCreateProspect: (input: ProspectInput) => Promise<void>
   onUpdateProspect: (id: string, patch: Partial<ProspectInput>) => Promise<void>
@@ -39,6 +42,7 @@ interface ProspectsModuleProps {
 const VALID_STAGE_IDS = new Set<string>(PROSPECT_STAGES.map((s) => s.id))
 
 export function ProspectsModule({
+  clients,
   prospects,
   onCreateProspect,
   onUpdateProspect,
@@ -46,6 +50,7 @@ export function ProspectsModule({
   onConvertToClient,
   onOpenConvertedClient,
 }: ProspectsModuleProps) {
+  const [subTab, setSubTab] = useState<'kanban' | 'gbp'>('kanban')
   const [search, setSearch] = useState('')
   const [activeDragId, setActiveDragId] = useState<string | null>(null)
   const [overStage, setOverStage] = useState<ProspectStage | null>(null)
@@ -144,37 +149,72 @@ export function ProspectsModule({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
-            Prospecção
+            Prospecção, Webscraping & Google Meu Negócio
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Funil de vendas local. Arraste leads entre etapas ou converta direto em cliente.
+            Encontre empresas sem site, gere sites vitrine, audite o Perfil Google e converta leads em clientes.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            id="btn-places-search"
-            type="button"
-            onClick={() => setPlacesModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-zinc-900"
-          >
-            <Compass className="h-4 w-4 text-blue-400" />
-            Buscar Empresas
-          </button>
-          <button
-            id="btn-new-prospect"
-            type="button"
-            onClick={() => setLeadModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-500"
-          >
-            <Plus className="h-4 w-4" />
-            Novo Lead
-          </button>
+          <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-[#111114] p-1">
+            <button
+              type="button"
+              onClick={() => setSubTab('kanban')}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                subTab === 'kanban'
+                  ? 'bg-zinc-800 text-zinc-50'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Funil Kanban & Scraper
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('gbp')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                subTab === 'gbp'
+                  ? 'bg-zinc-800 text-zinc-50'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <MapPin className="h-3.5 w-3.5 text-amber-400" />
+              Google Meu Negócio & QR 5★
+            </button>
+          </div>
+
+          {subTab === 'kanban' && (
+            <>
+              <button
+                id="btn-places-search"
+                type="button"
+                onClick={() => setPlacesModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-200 transition-colors hover:border-zinc-700 hover:bg-zinc-900"
+              >
+                <Compass className="h-4 w-4 text-blue-400" />
+                Varredura Webscraping
+              </button>
+              <button
+                id="btn-new-prospect"
+                type="button"
+                onClick={() => setLeadModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-500"
+              >
+                <Plus className="h-4 w-4" />
+                Novo Lead
+              </button>
+            </>
+          )}
         </div>
       </div>
+
+      {subTab === 'gbp' ? (
+        <GbpAuditorTab clients={clients} />
+      ) : (
+        <>
 
       {/* Filter Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -265,6 +305,8 @@ export function ProspectsModule({
             setSelectedProspectId(null)
           }}
         />
+      )}
+        </>
       )}
     </div>
   )

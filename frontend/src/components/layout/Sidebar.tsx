@@ -1,9 +1,11 @@
 import {
   BarChart3,
+  Calculator,
   FileText,
   Kanban,
   LayoutDashboard,
   Menu,
+  Megaphone,
   Sparkles,
   X,
 } from 'lucide-react'
@@ -22,8 +24,8 @@ interface NavItem {
   id: ModuleId
   label: string
   icon: typeof LayoutDashboard
-  badge?: string
   count?: number
+  group: 'vendas' | 'operacao'
 }
 
 export function Sidebar({
@@ -40,27 +42,44 @@ export function Sidebar({
       label: 'Dashboard & Clientes',
       icon: LayoutDashboard,
       count: clientsCount,
+      group: 'vendas',
     },
     {
       id: 'prospeccao',
-      label: 'Prospecção',
+      label: 'Prospecção & GBP',
       icon: Kanban,
       count: prospectsCount,
+      group: 'vendas',
+    },
+    {
+      id: 'propostas_precos',
+      label: 'Propostas & Preços',
+      icon: Calculator,
+      group: 'vendas',
+    },
+    {
+      id: 'google_ads',
+      label: 'Google Ads 10/10',
+      icon: Megaphone,
+      group: 'operacao',
     },
     {
       id: 'performance',
       label: 'Performance & Gráficos',
       icon: BarChart3,
+      group: 'operacao',
     },
     {
       id: 'relatorios',
-      label: 'Relatórios & PDF',
+      label: 'Relatórios & Monitor',
       icon: FileText,
+      group: 'operacao',
     },
     {
       id: 'estudio_criativo',
       label: 'Estúdio Criativo',
       icon: Sparkles,
+      group: 'operacao',
     },
   ]
 
@@ -68,6 +87,56 @@ export function Sidebar({
     onSelectModule(id)
     setMobileOpen(false)
   }
+
+  const renderGroup = (title: string, group: 'vendas' | 'operacao') => (
+    <div className="space-y-1">
+      <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-600">
+        {title}
+      </p>
+      {navItems
+        .filter((item) => item.group === group)
+        .map((item) => {
+          const Icon = item.icon
+          const isActive = activeModule === item.id
+          return (
+            <button
+              key={item.id}
+              id={`nav-${item.id}`}
+              type="button"
+              onClick={() => handleSelect(item.id)}
+              className={`group flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition-colors ${
+                isActive
+                  ? 'bg-zinc-800/90 text-zinc-50'
+                  : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 truncate">
+                <Icon
+                  className={`h-4 w-4 shrink-0 transition-colors ${
+                    isActive
+                      ? 'text-blue-400'
+                      : 'text-zinc-500 group-hover:text-zinc-300'
+                  }`}
+                />
+                <span className="truncate">{item.label}</span>
+              </span>
+
+              {item.count !== undefined && (
+                <span
+                  className={`ml-2 rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
+                    isActive
+                      ? 'bg-zinc-700/80 text-zinc-200'
+                      : 'text-zinc-500 group-hover:text-zinc-400'
+                  }`}
+                >
+                  {item.count}
+                </span>
+              )}
+            </button>
+          )
+        })}
+    </div>
+  )
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between bg-[#111114] border-r border-zinc-800/90 px-3 py-5">
@@ -80,7 +149,9 @@ export function Sidebar({
                 Agency OS
               </span>
             </div>
-            <p className="mt-0.5 pl-4 text-[11px] text-zinc-500">Operação Interna</p>
+            <p className="mt-0.5 pl-4 text-[11px] text-zinc-500">
+              Operação Solo-Founder
+            </p>
           </div>
           <button
             type="button"
@@ -92,54 +163,9 @@ export function Sidebar({
           </button>
         </div>
 
-        <nav className="space-y-1" aria-label="Navegação principal">
-          {navItems.map((item) => {
-            const Icon = item.icon
-            const isActive = activeModule === item.id
-
-            return (
-              <button
-                key={item.id}
-                id={`nav-${item.id}`}
-                type="button"
-                onClick={() => handleSelect(item.id)}
-                className={`group flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[13px] font-medium transition-colors ${
-                  isActive
-                    ? 'bg-zinc-800/90 text-zinc-50'
-                    : 'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
-                }`}
-              >
-                <span className="flex items-center gap-2.5 truncate">
-                  <Icon
-                    className={`h-4 w-4 shrink-0 transition-colors ${
-                      isActive
-                        ? 'text-blue-400'
-                        : 'text-zinc-500 group-hover:text-zinc-300'
-                    }`}
-                  />
-                  <span className="truncate">{item.label}</span>
-                </span>
-
-                {item.count !== undefined && (
-                  <span
-                    className={`ml-2 rounded px-1.5 py-0.5 font-mono text-[11px] tabular-nums ${
-                      isActive
-                        ? 'bg-zinc-700/80 text-zinc-200'
-                        : 'text-zinc-500 group-hover:text-zinc-400'
-                    }`}
-                  >
-                    {item.count}
-                  </span>
-                )}
-
-                {item.badge && (
-                  <span className="ml-2 rounded border border-zinc-800 bg-zinc-900/80 px-1.5 py-0.5 text-[10px] font-medium text-zinc-500">
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            )
-          })}
+        <nav className="space-y-5" aria-label="Navegação principal">
+          {renderGroup('Vendas & Clientes', 'vendas')}
+          {renderGroup('Execução & Entrega', 'operacao')}
         </nav>
       </div>
 
@@ -161,7 +187,6 @@ export function Sidebar({
 
   return (
     <>
-      {/* Mobile Header */}
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-zinc-800 bg-[#111114]/95 px-4 py-3 backdrop-blur lg:hidden">
         <div className="flex items-center gap-2">
           <span className="inline-block h-2 w-2 rounded-full bg-blue-500" />
@@ -179,12 +204,10 @@ export function Sidebar({
         </button>
       </header>
 
-      {/* Desktop Fixed Sidebar */}
       <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-60">
         {sidebarContent}
       </aside>
 
-      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-40 flex lg:hidden">
           <div

@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.routers import creatives, metrics, prospects, reports
+from app.routers import creatives, metrics, operations, prospects, reports
 
 app = FastAPI(
     title="Agency OS API",
@@ -26,6 +26,7 @@ app.include_router(prospects.router)
 app.include_router(metrics.router)
 app.include_router(reports.router)
 app.include_router(creatives.router)
+app.include_router(operations.router)
 
 
 @app.get("/health")

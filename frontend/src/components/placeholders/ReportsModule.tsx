@@ -1,4 +1,5 @@
 import {
+  Activity,
   AlertTriangle,
   ArrowUpRight,
   BookOpen,
@@ -24,12 +25,14 @@ import type {
   MetricSnapshot,
   ReportProfile,
 } from '../../types/agency'
+import { SiteMonitorTab } from '../operations/SiteMonitorTab'
 
 interface ReportsModuleProps {
   clients: Client[]
 }
 
 export function ReportsModule({ clients }: ReportsModuleProps) {
+  const [subTab, setSubTab] = useState<'reports' | 'monitor'>('reports')
   const [selectedClientId, setSelectedClientId] = useState<string>(
     clients[0]?.id ?? '',
   )
@@ -146,65 +149,100 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
-            Relatórios Executivos & Exportação PDF
+            Relatórios Executivos & Monitor de Sites
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Adapta automaticamente o relatório entre clientes de <strong>Tráfego Pago (Ads)</strong> e clientes <strong>Apenas de Site (SEO Local & GA4)</strong>.
+            Gera relatórios didáticos (Ads ou Apenas Site) e monitora uptime, SSL e botão WhatsApp dos clientes.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={selectedClientId}
-            onChange={(e) => setSelectedClientId(e.target.value)}
-            className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs font-medium text-zinc-100 focus:border-blue-500 focus:outline-none"
-          >
-            {clients.map((client) => (
-              <option key={client.id} value={client.id}>
-                {client.name} {!client.google_ads_id ? '(Sem Google Ads)' : ''}
-              </option>
-            ))}
-          </select>
+          <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-[#111114] p-1">
+            <button
+              type="button"
+              onClick={() => setSubTab('reports')}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                subTab === 'reports'
+                  ? 'bg-zinc-800 text-zinc-50'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Relatórios PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('monitor')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                subTab === 'monitor'
+                  ? 'bg-zinc-800 text-zinc-50'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5 text-emerald-400" />
+              Monitor Sites & SSL
+            </button>
+          </div>
 
-          <select
-            value={periodLabel}
-            onChange={(e) => setPeriodLabel(e.target.value)}
-            className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs text-zinc-300 focus:border-blue-500 focus:outline-none"
-          >
-            <option value="Novembro/2026 (Mensal)">Novembro/2026 (Mensal)</option>
-            <option value="Out/2026 a Nov/2026 (Bimestral)">Out/2026 a Nov/2026 (Bimestral)</option>
-            <option value="Jun/2026 a Nov/2026 (Semestral)">Jun/2026 a Nov/2026 (Semestral)</option>
-          </select>
+          {subTab === 'reports' && (
+            <>
+              <select
+                value={selectedClientId}
+                onChange={(e) => setSelectedClientId(e.target.value)}
+                className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs font-medium text-zinc-100 focus:border-blue-500 focus:outline-none"
+              >
+                {clients.map((client) => (
+                  <option key={client.id} value={client.id}>
+                    {client.name} {!client.google_ads_id ? '(Sem Google Ads)' : ''}
+                  </option>
+                ))}
+              </select>
 
-          <button
-            type="button"
-            onClick={handleGenerate}
-            disabled={generating}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            {generating ? 'Gerando...' : 'Gerar Relatório do Período'}
-          </button>
+              <select
+                value={periodLabel}
+                onChange={(e) => setPeriodLabel(e.target.value)}
+                className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs text-zinc-300 focus:border-blue-500 focus:outline-none"
+              >
+                <option value="Novembro/2026 (Mensal)">Novembro/2026 (Mensal)</option>
+                <option value="Out/2026 a Nov/2026 (Bimestral)">Out/2026 a Nov/2026 (Bimestral)</option>
+                <option value="Jun/2026 a Nov/2026 (Semestral)">Jun/2026 a Nov/2026 (Semestral)</option>
+              </select>
 
-          <button
-            type="button"
-            onClick={handleDownloadPdf}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3.5 py-2 text-xs font-medium text-zinc-100 hover:bg-zinc-700"
-          >
-            {currentReport?.pdf_base64 ? (
-              <>
-                <Download className="h-3.5 w-3.5 text-emerald-400" />
-                Baixar PDF Oficial
-              </>
-            ) : (
-              <>
-                <Printer className="h-3.5 w-3.5 text-blue-400" />
-                Exportar / Imprimir PDF
-              </>
-            )}
-          </button>
+              <button
+                type="button"
+                onClick={handleGenerate}
+                disabled={generating}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {generating ? 'Gerando...' : 'Gerar Relatório'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3.5 py-2 text-xs font-medium text-zinc-100 hover:bg-zinc-700"
+              >
+                {currentReport?.pdf_base64 ? (
+                  <>
+                    <Download className="h-3.5 w-3.5 text-emerald-400" />
+                    Baixar PDF Oficial
+                  </>
+                ) : (
+                  <>
+                    <Printer className="h-3.5 w-3.5 text-blue-400" />
+                    Imprimir PDF
+                  </>
+                )}
+              </button>
+            </>
+          )}
         </div>
       </div>
+
+      {subTab === 'monitor' ? (
+        <SiteMonitorTab clients={clients} />
+      ) : (
+        <>
 
       {/* Report Mode Switcher Bar */}
       <div className="flex flex-col justify-between gap-3 rounded-xl border border-zinc-800/90 bg-[#111114] px-4 py-3 sm:flex-row sm:items-center">
@@ -494,6 +532,8 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
             ))}
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   )

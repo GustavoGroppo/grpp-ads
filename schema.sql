@@ -136,3 +136,49 @@ create policy "Allow update in agency-assets"
 create policy "Allow delete in agency-assets"
   on storage.objects for delete
   using (bucket_id = 'agency-assets');
+
+-- ============================================================================
+-- 7. Tabelas Operacionais (Onboarding 4 Pilares, Propostas, Ads 10/10, Monitor)
+-- ============================================================================
+create table if not exists public.client_checklists (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  pillar text not null check (pillar in ('landing_page', 'google_ads', 'gbp', 'automation')),
+  task_key text not null,
+  title text not null,
+  completed boolean not null default false,
+  updated_at timestamptz not null default now(),
+  unique (client_id, task_key)
+);
+
+create table if not exists public.proposals (
+  id uuid primary key default gen_random_uuid(),
+  client_name text not null,
+  niche text not null default '',
+  mode text not null check (mode in ('presentation', 'commercial')),
+  services jsonb not null default '[]'::jsonb,
+  pricing_json jsonb not null default '{}'::jsonb,
+  total_setup numeric(12, 2) not null default 0,
+  total_monthly numeric(12, 2) not null default 0,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.ad_campaigns (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid references public.clients(id) on delete set null,
+  client_name text not null,
+  website_url text not null default '',
+  campaign_plan jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.site_monitors (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.clients(id) on delete cascade,
+  status text not null,
+  http_code integer,
+  response_time_ms integer,
+  ssl_days_remaining integer,
+  alerts jsonb not null default '[]'::jsonb,
+  checked_at timestamptz not null default now()
+);

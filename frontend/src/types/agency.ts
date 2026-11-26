@@ -174,9 +174,109 @@ export interface CreativeItem {
   created_at: string
 }
 
+export type ServicePillar = 'landing_page' | 'google_ads' | 'gbp' | 'automation'
+
+export interface ChecklistTask {
+  task_key: string
+  pillar: ServicePillar
+  title: string
+  completed: boolean
+}
+
+export interface SiteMonitorResult {
+  client_id: string
+  client_name: string
+  website_url: string
+  status: 'online' | 'warning' | 'offline' | 'no_url'
+  http_code: number | null
+  response_time_ms: number | null
+  is_https: boolean
+  ssl_days_remaining: number | null
+  has_whatsapp_cta: boolean
+  has_google_tag: boolean
+  has_meta_pixel: boolean
+  page_title: string
+  alerts: string[]
+  checked_at: string
+}
+
+export interface AdGroupPlan {
+  name: string
+  intent: string
+  exact_keywords: string[]
+  phrase_keywords: string[]
+}
+
+export interface AdsCampaignPlan {
+  is_mock_ai: boolean
+  scraped_from_site: boolean
+  site_summary: string
+  quality_score_alignment: string[]
+  recommended_settings: Record<string, string>
+  ad_groups: AdGroupPlan[]
+  negative_keywords: string[]
+  rsa_headlines: string[]
+  rsa_descriptions: string[]
+  sitelinks: Array<{ title: string; desc: string }>
+  callouts: string[]
+}
+
+export interface OptimizationSuggestion {
+  severity: 'alta' | 'media' | 'ok'
+  area: string
+  diagnosis: string
+  action: string
+}
+
+export interface CampaignEvaluationResponse {
+  health_score: number
+  health_label: string
+  kpis_summary: Record<string, string>
+  suggestions: OptimizationSuggestion[]
+}
+
+export type ProposalMode = 'presentation' | 'commercial'
+
+export interface ProposalRequestPayload {
+  client_name: string
+  niche: string
+  city: string
+  mode: ProposalMode
+  services: ServicePillar[]
+  primary_color: string
+  setup_lp: number
+  setup_ads: number
+  setup_gbp: number
+  setup_automation: number
+  monthly_ads_fee: number
+  monthly_lp_hosting_fee: number
+  monthly_gbp_fee: number
+  monthly_automation_fee: number
+  ad_spend_budget: number
+  domain_yearly_cost: number
+  hosting_monthly_cost: number
+  estimated_clicks: number
+  estimated_leads: number
+  estimated_sales: number
+  estimated_revenue: number
+  validity_days: number
+  payment_terms: string
+}
+
+export interface ProposalResponseData {
+  mode: ProposalMode
+  total_setup: number
+  total_monthly_agency: number
+  total_client_direct_monthly: number
+  whatsapp_summary: string
+  pdf_base64?: string
+}
+
 export type ModuleId =
   | 'dashboard_clientes'
   | 'prospeccao'
+  | 'propostas_precos'
+  | 'google_ads'
   | 'performance'
   | 'relatorios'
   | 'estudio_criativo'

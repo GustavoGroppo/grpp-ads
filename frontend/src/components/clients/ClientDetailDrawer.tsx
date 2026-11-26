@@ -1,13 +1,15 @@
 import {
   Check,
+  CheckSquare,
   Copy,
   ExternalLink,
   Pencil,
+  Square,
   Trash2,
   Upload,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   cleanDomain,
   formatBRL,
@@ -15,7 +17,17 @@ import {
   normalizeUrl,
 } from '../../lib/formatters'
 import { clientsService } from '../../services/clientsService'
-import type { Client, ClientInput, ModuleId } from '../../types/agency'
+import {
+  operationsService,
+  PILLAR_LABELS,
+} from '../../services/operationsService'
+import type {
+  ChecklistTask,
+  Client,
+  ClientInput,
+  ModuleId,
+  ServicePillar,
+} from '../../types/agency'
 
 interface ClientDetailDrawerProps {
   client: Client | null
@@ -26,7 +38,7 @@ interface ClientDetailDrawerProps {
   onNavigateModule: (moduleId: ModuleId) => void
 }
 
-type DrawerTab = 'geral' | 'brandkit' | 'historico'
+type DrawerTab = 'geral' | 'onboarding' | 'brandkit' | 'historico'
 
 export function ClientDetailDrawer({
   client,
@@ -40,8 +52,19 @@ export function ClientDetailDrawer({
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [checklist, setChecklist] = useState<ChecklistTask[]>([])
+
+  useEffect(() => {
+    if (!client) return
+    operationsService.getChecklist(client).then(setChecklist)
+  }, [client])
 
   if (!client) return null
+
+  const handleToggleTask = async (taskKey: string) => {
+    const next = await operationsService.toggleChecklistTask(client, taskKey)
+    setChecklist(next)
+  }
 
   const handleCopy = async (label: string, value: string) => {
     if (!value) return
@@ -144,10 +167,11 @@ export function ClientDetailDrawer({
           </div>
 
           {/* Sub-navigation Tabs */}
-          <div className="mt-5 flex gap-1 border-b border-zinc-800/0">
+          <div className="mt-5 flex flex-wrap gap-1 border-b border-zinc-800/0">
             {(
               [
                 ['geral', 'Geral & Integrações'],
+                ['onboarding', 'Onboarding (4 Pilares)'],
                 ['brandkit', 'Brand Kit'],
                 ['historico', 'Histórico'],
               ] as const
@@ -333,6 +357,85 @@ export function ClientDetailDrawer({
                 </div>
               </div>
             </>
+          )}
+
+          {activeTab === 'onboarding' && (
+            <div className="space-y-5">
+              <div className="rounded-lg border border-zinc-800/90 bg-zinc-900/50 p-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-zinc-200">
+                    Progresso Geral de Implantação (SOP)
+                  </span>
+                  <span className="font-mono text-blue-400">
+                    {checklist.filter((t) => t.completed).length}/{checklist.length} concluídas
+                  </span>
+                </div>
+                <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                  <div
+                    className="h-full bg-blue-500 transition-all"
+                    style={{
+                      width: `${
+                        checklist.length > 0
+                          ? Math.round(
+                              (checklist.filter((t) => t.completed).length /
+                                checklist.length) *
+                                100,
+                            )
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {(
+                ['landing_page', 'google_ads', 'gbp', 'automation'] as ServicePillar[]
+              ).map((pillar) => {
+                const items = checklist.filter((t) => t.pillar === pillar)
+                if (items.length === 0) return null
+                const doneCount = items.filter((t) => t.completed).length
+                return (
+                  <div
+                    key={pillar}
+                    className="rounded-lg border border-zinc-800/90 bg-zinc-900/30 p-4 space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                        {PILLAR_LABELS[pillar]}
+                      </h4>
+                      <span className="font-mono text-[11px] text-zinc-500">
+                        {doneCount}/{items.length}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {items.map((task) => (
+                        <button
+                          key={task.task_key}
+                          type="button"
+                          onClick={() => handleToggleTask(task.task_key)}
+                          className="flex w-full items-start gap-2.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-zinc-800/60"
+                        >
+                          {task.completed ? (
+                            <CheckSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                          ) : (
+                            <Square className="mt-0.5 h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                          )}
+                          <span
+                            className={
+                              task.completed
+                                ? 'text-zinc-500 line-through'
+                                : 'text-zinc-200'
+                            }
+                          >
+                            {task.title}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           )}
 
           {activeTab === 'historico' && (

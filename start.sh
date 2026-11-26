@@ -7,10 +7,8 @@ echo "============================================"
 echo "  Agency OS - Iniciando Aplicativo..."
 echo "============================================"
 
-if [ ! -f "$ROOT_DIR/frontend/dist/index.html" ]; then
-  echo "[1/4] Gerando build do Frontend..."
-  (cd "$ROOT_DIR/frontend" && ([ -d node_modules ] || npm install) && npm run build)
-fi
+echo "[1/4] Atualizando build do Frontend..."
+(cd "$ROOT_DIR/frontend" && ([ -d node_modules ] || npm install) && npm run build)
 
 if [ ! -d "$ROOT_DIR/backend/.venv" ]; then
   echo "[2/4] Preparando motor Python..."

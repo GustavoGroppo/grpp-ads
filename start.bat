@@ -6,13 +6,11 @@ echo ============================================
 
 cd /d "%~dp0"
 
-if not exist "frontend\dist\index.html" (
-  echo [1/4] Gerando build do Frontend...
-  cd frontend
-  if not exist "node_modules" call npm install
-  call npm run build
-  cd ..
-)
+echo [1/4] Atualizando build do Frontend...
+cd frontend
+if not exist "node_modules" call npm install
+call npm run build
+cd ..
 
 if not exist "backend\.venv" (
   echo [2/4] Preparando motor Python...

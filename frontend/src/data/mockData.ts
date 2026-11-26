@@ -1,4 +1,38 @@
-import type { Client, Prospect } from '../types/agency'
+import type { Client, MetricSnapshot, Prospect } from '../types/agency'
+
+export const INITIAL_MOCK_METRICS: MetricSnapshot[] = [
+  // Odonto Lumina (cli-01) - 6 meses
+  { id: 'm-101', client_id: 'cli-01', period_start: '2026-06-01', period_end: '2026-06-30', period_label: 'Jun/26', source: 'google_ads', spend: 3800, impressions: 41200, clicks: 1850, conversions: 64, cpc: 2.05, roas: 4.8, sessions: 2410, created_at: '2026-07-01T10:00:00Z' },
+  { id: 'm-102', client_id: 'cli-01', period_start: '2026-07-01', period_end: '2026-07-31', period_label: 'Jul/26', source: 'google_ads', spend: 4100, impressions: 45800, clicks: 2120, conversions: 78, cpc: 1.93, roas: 5.2, sessions: 2790, created_at: '2026-08-01T10:00:00Z' },
+  { id: 'm-103', client_id: 'cli-01', period_start: '2026-08-01', period_end: '2026-08-31', period_label: 'Ago/26', source: 'google_ads', spend: 4350, impressions: 48900, clicks: 2340, conversions: 89, cpc: 1.86, roas: 5.6, sessions: 3120, created_at: '2026-09-01T10:00:00Z' },
+  { id: 'm-104', client_id: 'cli-01', period_start: '2026-09-01', period_end: '2026-09-30', period_label: 'Set/26', source: 'google_ads', spend: 4600, impressions: 52400, clicks: 2590, conversions: 102, cpc: 1.78, roas: 6.1, sessions: 3480, created_at: '2026-10-01T10:00:00Z' },
+  { id: 'm-105', client_id: 'cli-01', period_start: '2026-10-01', period_end: '2026-10-31', period_label: 'Out/26', source: 'google_ads', spend: 4900, impressions: 56100, clicks: 2810, conversions: 118, cpc: 1.74, roas: 6.4, sessions: 3890, created_at: '2026-11-01T10:00:00Z' },
+  { id: 'm-106', client_id: 'cli-01', period_start: '2026-11-01', period_end: '2026-11-30', period_label: 'Nov/26', source: 'google_ads', spend: 5200, impressions: 61300, clicks: 3150, conversions: 134, cpc: 1.65, roas: 6.9, sessions: 4280, created_at: '2026-11-25T10:00:00Z' },
+
+  // Vértice Imóveis (cli-02) - 6 meses
+  { id: 'm-201', client_id: 'cli-02', period_start: '2026-06-01', period_end: '2026-06-30', period_label: 'Jun/26', source: 'google_ads', spend: 6200, impressions: 68000, clicks: 2450, conversions: 48, cpc: 2.53, roas: 7.2, sessions: 3800, created_at: '2026-07-01T10:00:00Z' },
+  { id: 'm-202', client_id: 'cli-02', period_start: '2026-07-01', period_end: '2026-07-31', period_label: 'Jul/26', source: 'google_ads', spend: 6500, impressions: 71500, clicks: 2680, conversions: 55, cpc: 2.43, roas: 7.5, sessions: 4120, created_at: '2026-08-01T10:00:00Z' },
+  { id: 'm-203', client_id: 'cli-02', period_start: '2026-08-01', period_end: '2026-08-31', period_label: 'Ago/26', source: 'google_ads', spend: 6800, impressions: 76200, clicks: 2910, conversions: 63, cpc: 2.34, roas: 8.1, sessions: 4490, created_at: '2026-09-01T10:00:00Z' },
+  { id: 'm-204', client_id: 'cli-02', period_start: '2026-09-01', period_end: '2026-09-30', period_label: 'Set/26', source: 'google_ads', spend: 7100, impressions: 80400, clicks: 3180, conversions: 71, cpc: 2.23, roas: 8.4, sessions: 4850, created_at: '2026-10-01T10:00:00Z' },
+  { id: 'm-205', client_id: 'cli-02', period_start: '2026-10-01', period_end: '2026-10-31', period_label: 'Out/26', source: 'google_ads', spend: 7500, impressions: 85900, clicks: 3490, conversions: 82, cpc: 2.15, roas: 8.9, sessions: 5320, created_at: '2026-11-01T10:00:00Z' },
+  { id: 'm-206', client_id: 'cli-02', period_start: '2026-11-01', period_end: '2026-11-30', period_label: 'Nov/26', source: 'google_ads', spend: 7900, impressions: 91200, clicks: 3780, conversions: 94, cpc: 2.09, roas: 9.3, sessions: 5790, created_at: '2026-11-25T10:00:00Z' },
+
+  // Kora Dermocosméticos (cli-03) - 6 meses
+  { id: 'm-301', client_id: 'cli-03', period_start: '2026-06-01', period_end: '2026-06-30', period_label: 'Jun/26', source: 'meta_ads', spend: 8400, impressions: 142000, clicks: 5200, conversions: 215, cpc: 1.62, roas: 4.1, sessions: 6900, created_at: '2026-07-01T10:00:00Z' },
+  { id: 'm-302', client_id: 'cli-03', period_start: '2026-07-01', period_end: '2026-07-31', period_label: 'Jul/26', source: 'meta_ads', spend: 8900, impressions: 155000, clicks: 5680, conversions: 242, cpc: 1.57, roas: 4.3, sessions: 7420, created_at: '2026-08-01T10:00:00Z' },
+  { id: 'm-303', client_id: 'cli-03', period_start: '2026-08-01', period_end: '2026-08-31', period_label: 'Ago/26', source: 'meta_ads', spend: 9300, impressions: 168000, clicks: 6150, conversions: 268, cpc: 1.51, roas: 4.6, sessions: 8100, created_at: '2026-09-01T10:00:00Z' },
+  { id: 'm-304', client_id: 'cli-03', period_start: '2026-09-01', period_end: '2026-09-30', period_label: 'Set/26', source: 'meta_ads', spend: 9800, impressions: 179000, clicks: 6620, conversions: 294, cpc: 1.48, roas: 4.8, sessions: 8650, created_at: '2026-10-01T10:00:00Z' },
+  { id: 'm-305', client_id: 'cli-03', period_start: '2026-10-01', period_end: '2026-10-31', period_label: 'Out/26', source: 'meta_ads', spend: 10500, impressions: 194000, clicks: 7240, conversions: 328, cpc: 1.45, roas: 5.1, sessions: 9420, created_at: '2026-11-01T10:00:00Z' },
+  { id: 'm-306', client_id: 'cli-03', period_start: '2026-11-01', period_end: '2026-11-30', period_label: 'Nov/26', source: 'meta_ads', spend: 11200, impressions: 212000, clicks: 7890, conversions: 365, cpc: 1.42, roas: 5.4, sessions: 10350, created_at: '2026-11-25T10:00:00Z' },
+
+  // Nogueira & Barros Advogados (cli-04) - 6 meses
+  { id: 'm-401', client_id: 'cli-04', period_start: '2026-06-01', period_end: '2026-06-30', period_label: 'Jun/26', source: 'google_ads', spend: 2400, impressions: 18400, clicks: 820, conversions: 29, cpc: 2.93, roas: 3.9, sessions: 1120, created_at: '2026-07-01T10:00:00Z' },
+  { id: 'm-402', client_id: 'cli-04', period_start: '2026-07-01', period_end: '2026-07-31', period_label: 'Jul/26', source: 'google_ads', spend: 2500, impressions: 19800, clicks: 890, conversions: 34, cpc: 2.81, roas: 4.2, sessions: 1240, created_at: '2026-08-01T10:00:00Z' },
+  { id: 'm-403', client_id: 'cli-04', period_start: '2026-08-01', period_end: '2026-08-31', period_label: 'Ago/26', source: 'google_ads', spend: 2650, impressions: 21500, clicks: 970, conversions: 39, cpc: 2.73, roas: 4.5, sessions: 1380, created_at: '2026-09-01T10:00:00Z' },
+  { id: 'm-404', client_id: 'cli-04', period_start: '2026-09-01', period_end: '2026-09-30', period_label: 'Set/26', source: 'google_ads', spend: 2800, impressions: 23100, clicks: 1060, conversions: 44, cpc: 2.64, roas: 4.7, sessions: 1510, created_at: '2026-10-01T10:00:00Z' },
+  { id: 'm-405', client_id: 'cli-04', period_start: '2026-10-01', period_end: '2026-10-31', period_label: 'Out/26', source: 'google_ads', spend: 2950, impressions: 24900, clicks: 1180, conversions: 51, cpc: 2.50, roas: 5.0, sessions: 1690, created_at: '2026-11-01T10:00:00Z' },
+  { id: 'm-406', client_id: 'cli-04', period_start: '2026-11-01', period_end: '2026-11-30', period_label: 'Nov/26', source: 'google_ads', spend: 3100, impressions: 26800, clicks: 1290, conversions: 58, cpc: 2.40, roas: 5.3, sessions: 1840, created_at: '2026-11-25T10:00:00Z' },
+]
 
 export const INITIAL_MOCK_CLIENTS: Client[] = [
   {

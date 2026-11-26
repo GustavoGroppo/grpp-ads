@@ -49,9 +49,8 @@ export function Sidebar({
     },
     {
       id: 'performance',
-      label: 'Performance',
+      label: 'Performance & Gráficos',
       icon: BarChart3,
-      badge: 'Fase 2',
     },
     {
       id: 'relatorios',

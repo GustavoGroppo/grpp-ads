@@ -1,93 +1,469 @@
-import { BarChart3, UploadCloud, RefreshCw } from 'lucide-react'
-import { useState } from 'react'
-import type { Client } from '../../types/agency'
+import { Plus, UploadCloud } from 'lucide-react'
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { formatBRL, formatBRLDetailed } from '../../lib/formatters'
+import { metricsService } from '../../services/metricsService'
+import type { Client, MetricSnapshot, MetricSource } from '../../types/agency'
 
 interface PerformanceModuleProps {
   clients: Client[]
 }
 
 export function PerformanceModule({ clients }: PerformanceModuleProps) {
-  const activeClients = clients.filter((c) => c.status === 'ativo')
   const [selectedClientId, setSelectedClientId] = useState<string>(
-    activeClients[0]?.id ?? clients[0]?.id ?? '',
+    clients[0]?.id ?? '',
+  )
+  const [snapshots, setSnapshots] = useState<MetricSnapshot[]>([])
+  const [showAddForm, setShowAddForm] = useState(false)
+  const [periodStart, setPeriodStart] = useState('2026-12-01')
+  const [source, setSource] = useState<MetricSource>('google_ads')
+  const [spend, setSpend] = useState(5400)
+  const [clicks, setClicks] = useState(3320)
+  const [conversions, setConversions] = useState(145)
+  const [sessions, setSessions] = useState(4510)
+  const [roas, setRoas] = useState(7.1)
+  const [feedback, setFeedback] = useState('')
+
+  const selectedClient = useMemo(
+    () => clients.find((c) => c.id === selectedClientId) ?? null,
+    [clients, selectedClientId],
   )
 
-  const selectedClient = clients.find((c) => c.id === selectedClientId) ?? null
+  useEffect(() => {
+    if (!selectedClientId) return
+    metricsService.listByClient(selectedClientId).then(setSnapshots)
+  }, [selectedClientId])
+
+  const totals = useMemo(() => {
+    const totalSpend = snapshots.reduce((sum, s) => sum + s.spend, 0)
+    const totalClicks = snapshots.reduce((sum, s) => sum + s.clicks, 0)
+    const totalConversions = snapshots.reduce((sum, s) => sum + s.conversions, 0)
+    const totalSessions = snapshots.reduce((sum, s) => sum + s.sessions, 0)
+    const avgCpc = totalClicks > 0 ? totalSpend / totalClicks : 0
+    const avgRoas =
+      snapshots.length > 0
+        ? snapshots.reduce((sum, s) => sum + s.roas, 0) / snapshots.length
+        : 0
+
+    return {
+      totalSpend,
+      totalClicks,
+      totalConversions,
+      totalSessions,
+      avgCpc,
+      avgRoas,
+    }
+  }, [snapshots])
+
+  const handleAddSnapshot = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!selectedClientId) return
+    const cpc = clicks > 0 ? Number((spend / clicks).toFixed(2)) : 0
+    const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
+    const parts = periodStart.split('-')
+    const label =
+      parts.length >= 2
+        ? `${months[Math.max(0, Math.min(11, Number(parts[1]) - 1))]}/${parts[0].slice(-2)}`
+        : periodStart
+
+    await metricsService.create({
+      client_id: selectedClientId,
+      period_start: periodStart,
+      period_end: periodStart,
+      period_label: label,
+      source,
+      spend: Number(spend),
+      impressions: Number(clicks) * 19,
+      clicks: Number(clicks),
+      conversions: Number(conversions),
+      cpc,
+      roas: Number(roas),
+      sessions: Number(sessions),
+    })
+    const updated = await metricsService.listByClient(selectedClientId)
+    setSnapshots(updated)
+    setShowAddForm(false)
+    setFeedback('Período registrado nos gráficos do cliente.')
+    setTimeout(() => setFeedback(''), 3000)
+  }
+
+  const handleCsvUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file || !selectedClientId) return
+    const text = await file.text()
+    try {
+      const imported = await metricsService.importCsv(selectedClientId, text)
+      const updated = await metricsService.listByClient(selectedClientId)
+      setSnapshots(updated)
+      setFeedback(`${imported.length} período(s) importado(s) do CSV com sucesso.`)
+      setTimeout(() => setFeedback(''), 3500)
+    } catch (err) {
+      setFeedback(err instanceof Error ? err.message : 'Erro ao importar CSV.')
+    }
+  }
+
+  const brandColor = selectedClient?.brand_colors.primary || '#3b82f6'
 
   return (
     <div className="space-y-6">
+      {/* Header & Client Selector */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
-              Performance & Dados
-            </h1>
-            <span className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] font-medium text-zinc-400">
-              Fase 2
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
+            Performance & Histórico por Cliente
+          </h1>
+          <p className="mt-1 text-sm text-zinc-400">
+            Evolução mensal de Investimento, Cliques, Conversões, CPC, ROAS e Sessões.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            value={selectedClientId}
+            onChange={(e) => setSelectedClientId(e.target.value)}
+            className="rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-100 focus:border-blue-500 focus:outline-none"
+          >
+            {clients.map((client) => (
+              <option key={client.id} value={client.id}>
+                {client.name} ({client.niche || 'Geral'})
+              </option>
+            ))}
+          </select>
+
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:bg-zinc-900">
+            <UploadCloud className="h-3.5 w-3.5 text-blue-400" />
+            Importar CSV
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={handleCsvUpload}
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={() => setShowAddForm((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-500"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Lançar Mês
+          </button>
+        </div>
+      </div>
+
+      {feedback && (
+        <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
+          {feedback}
+        </div>
+      )}
+
+      {/* Manual Month Entry Form */}
+      {showAddForm && (
+        <form
+          onSubmit={handleAddSnapshot}
+          className="rounded-xl border border-zinc-800 bg-[#111114] p-5 space-y-4"
+        >
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+              Novo Snapshot Mensal — {selectedClient?.name}
+            </h3>
+            <span className="text-[11px] text-zinc-500">
+              Formato CSV suportado: data,investimento,cliques,conversoes,sessoes
             </span>
           </div>
-          <p className="mt-1 text-sm text-zinc-400">
-            Histórico mensal consolidado de Google Ads, GA4 e Meta Ads por cliente.
-          </p>
-        </div>
 
-        <select
-          value={selectedClientId}
-          onChange={(e) => setSelectedClientId(e.target.value)}
-          className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs font-medium text-zinc-100 focus:border-blue-500 focus:outline-none"
-        >
-          {clients.map((client) => (
-            <option key={client.id} value={client.id}>
-              {client.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-5">
-          <div className="flex items-center gap-2.5 text-sm font-medium text-zinc-100">
-            <UploadCloud className="h-4 w-4 text-blue-400" />
-            Importação CSV (Google Ads / GA4)
-          </div>
-          <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-            Na Fase 2, você poderá subir planilhas exportadas diretamente para popular a
-            tabela <code className="font-mono text-zinc-200">metrics_snapshots</code> e
-            renderizar os gráficos de evolução mensal.
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-5">
-          <div className="flex items-center gap-2.5 text-sm font-medium text-zinc-100">
-            <RefreshCw className="h-4 w-4 text-zinc-400" />
-            Sincronização Automática (MCC & GA4)
-          </div>
-          <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-            Estrutura pronta para coletar dados usando os IDs já salvos na ficha do
-            cliente:
-          </p>
-          {selectedClient && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <span className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] text-zinc-300">
-                Ads: {selectedClient.google_ads_id || 'não definido'}
-              </span>
-              <span className="rounded border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-[11px] text-zinc-300">
-                GA4: {selectedClient.ga4_property_id || 'não definido'}
-              </span>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
+            <div>
+              <label className="mb-1 block text-[11px] text-zinc-400">Período</label>
+              <input
+                type="date"
+                value={periodStart}
+                onChange={(e) => setPeriodStart(e.target.value)}
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+              />
             </div>
-          )}
+            <div>
+              <label className="mb-1 block text-[11px] text-zinc-400">Fonte</label>
+              <select
+                value={source}
+                onChange={(e) => setSource(e.target.value as MetricSource)}
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-100"
+              >
+                <option value="google_ads">Google Ads</option>
+                <option value="meta_ads">Meta Ads</option>
+                <option value="ga4">GA4</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-zinc-400">Investimento (R$)</label>
+              <input
+                type="number"
+                value={spend}
+                onChange={(e) => setSpend(Number(e.target.value))}
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-zinc-400">Cliques</label>
+              <input
+                type="number"
+                value={clicks}
+                onChange={(e) => setClicks(Number(e.target.value))}
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-zinc-400">Conversões</label>
+              <input
+                type="number"
+                value={conversions}
+                onChange={(e) => setConversions(Number(e.target.value))}
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-[11px] text-zinc-400">Sessões (GA4)</label>
+              <input
+                type="number"
+                value={sessions}
+                onChange={(e) => setSessions(Number(e.target.value))}
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowAddForm(false)}
+              className="rounded-lg border border-zinc-800 px-3 py-1.5 text-xs text-zinc-400"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="rounded-lg bg-blue-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+            >
+              Salvar Snapshot
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
+          <span className="text-[11px] text-zinc-400">Investimento Acumulado</span>
+          <p className="mt-1.5 font-mono text-lg font-semibold text-zinc-50 tabular-nums">
+            {formatBRL(totals.totalSpend)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
+          <span className="text-[11px] text-zinc-400">Cliques Totais</span>
+          <p className="mt-1.5 font-mono text-lg font-semibold text-zinc-50 tabular-nums">
+            {totals.totalClicks.toLocaleString('pt-BR')}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
+          <span className="text-[11px] text-zinc-400">Conversões (Leads)</span>
+          <p className="mt-1.5 font-mono text-lg font-semibold text-emerald-400 tabular-nums">
+            {totals.totalConversions.toLocaleString('pt-BR')}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
+          <span className="text-[11px] text-zinc-400">CPC Médio</span>
+          <p className="mt-1.5 font-mono text-lg font-semibold text-zinc-50 tabular-nums">
+            {formatBRLDetailed(totals.avgCpc)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
+          <span className="text-[11px] text-zinc-400">ROAS Médio</span>
+          <p className="mt-1.5 font-mono text-lg font-semibold text-blue-400 tabular-nums">
+            {totals.avgRoas.toFixed(1)}x
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
+          <span className="text-[11px] text-zinc-400">Sessões no Site (GA4)</span>
+          <p className="mt-1.5 font-mono text-lg font-semibold text-zinc-50 tabular-nums">
+            {totals.totalSessions.toLocaleString('pt-BR')}
+          </p>
         </div>
       </div>
 
-      <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-zinc-800 bg-[#111114]/60 px-6 py-14 text-center">
-        <BarChart3 className="h-7 w-7 text-zinc-600" />
-        <p className="mt-3 text-sm font-medium text-zinc-200">
-          Painel Recharts preparado para a Fase 2
-        </p>
-        <p className="mt-1 max-w-md text-xs text-zinc-500">
-          Investimento, Cliques, Conversões, CPC, ROAS e Sessões serão exibidos aqui
-          assim que validarmos a Fase 1.
-        </p>
+      {/* Charts Grid */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        {/* Chart 1: Investimento vs Conversões */}
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-zinc-100">
+                Evolução de Investimento (R$) & Conversões
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Comparativo mensal de verba aplicada vs. leads gerados
+              </p>
+            </div>
+            <span
+              className="h-3 w-3 rounded-full"
+              style={{ backgroundColor: brandColor }}
+            />
+          </div>
+
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={snapshots}>
+                <defs>
+                  <linearGradient id="spendGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={brandColor} stopOpacity={0.35} />
+                    <stop offset="95%" stopColor={brandColor} stopOpacity={0.0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+                <XAxis dataKey="period_label" stroke="#71717a" fontSize={11} />
+                <YAxis stroke="#71717a" fontSize={11} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#18181b',
+                    borderColor: '#27272a',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="spend"
+                  name="Investimento (R$)"
+                  stroke={brandColor}
+                  fillOpacity={1}
+                  fill="url(#spendGradient)"
+                  strokeWidth={2}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="conversions"
+                  name="Conversões"
+                  stroke="#10b981"
+                  fillOpacity={0.1}
+                  fill="#10b981"
+                  strokeWidth={2}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Chart 2: Cliques vs Sessões GA4 */}
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-semibold text-zinc-100">
+                Tráfego: Cliques nos Anúncios vs. Sessões no Site (GA4)
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Volume de visitantes qualificados chegando na Landing Page
+              </p>
+            </div>
+          </div>
+
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={snapshots}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+                <XAxis dataKey="period_label" stroke="#71717a" fontSize={11} />
+                <YAxis stroke="#71717a" fontSize={11} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: '#18181b',
+                    borderColor: '#27272a',
+                    borderRadius: '8px',
+                    fontSize: '12px',
+                  }}
+                />
+                <Bar
+                  dataKey="clicks"
+                  name="Cliques Ads"
+                  fill={brandColor}
+                  radius={[4, 4, 0, 0]}
+                />
+                <Bar
+                  dataKey="sessions"
+                  name="Sessões GA4"
+                  fill="#3f3f46"
+                  radius={[4, 4, 0, 0]}
+                />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      </div>
+
+      {/* Historical Monthly Table */}
+      <div className="overflow-hidden rounded-xl border border-zinc-800/90 bg-[#111114]">
+        <div className="border-b border-zinc-800 px-5 py-3.5 flex items-center justify-between">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            Histórico Mensal Detalhado ({selectedClient?.name})
+          </h3>
+          <span className="font-mono text-xs text-zinc-500">
+            {snapshots.length} meses registrados
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left">
+            <thead>
+              <tr className="border-b border-zinc-800/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                <th className="px-5 py-3">Mês</th>
+                <th className="px-4 py-3">Canal</th>
+                <th className="px-4 py-3">Investimento</th>
+                <th className="px-4 py-3">Cliques</th>
+                <th className="px-4 py-3">Conversões</th>
+                <th className="px-4 py-3">CPC Médio</th>
+                <th className="px-4 py-3">ROAS</th>
+                <th className="px-4 py-3">Sessões (GA4)</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-800/60 font-mono text-xs">
+              {snapshots.map((snap) => (
+                <tr key={snap.id} className="hover:bg-zinc-900/60">
+                  <td className="px-5 py-3 font-sans font-medium text-zinc-100">
+                    {snap.period_label}
+                  </td>
+                  <td className="px-4 py-3 font-sans text-zinc-400">
+                    {snap.source === 'google_ads'
+                      ? 'Google Ads'
+                      : snap.source === 'meta_ads'
+                        ? 'Meta Ads'
+                        : 'GA4'}
+                  </td>
+                  <td className="px-4 py-3 text-zinc-100">{formatBRL(snap.spend)}</td>
+                  <td className="px-4 py-3 text-zinc-300">
+                    {snap.clicks.toLocaleString('pt-BR')}
+                  </td>
+                  <td className="px-4 py-3 font-semibold text-emerald-400">
+                    {snap.conversions}
+                  </td>
+                  <td className="px-4 py-3 text-zinc-300">
+                    {formatBRLDetailed(snap.cpc)}
+                  </td>
+                  <td className="px-4 py-3 text-blue-400">{snap.roas.toFixed(1)}x</td>
+                  <td className="px-4 py-3 text-zinc-300">
+                    {snap.sessions.toLocaleString('pt-BR')}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   )

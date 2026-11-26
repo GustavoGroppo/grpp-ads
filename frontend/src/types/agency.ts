@@ -97,6 +97,27 @@ export interface PitchResult {
   audit_points: string[]
 }
 
+export type MetricSource = 'google_ads' | 'ga4' | 'meta_ads'
+
+export interface MetricSnapshot {
+  id: string
+  client_id: string
+  period_start: string
+  period_end: string
+  period_label: string
+  source: MetricSource
+  spend: number
+  impressions: number
+  clicks: number
+  conversions: number
+  cpc: number
+  roas: number
+  sessions: number
+  created_at: string
+}
+
+export type MetricSnapshotInput = Omit<MetricSnapshot, 'id' | 'created_at'>
+
 export type ModuleId =
   | 'dashboard_clientes'
   | 'prospeccao'

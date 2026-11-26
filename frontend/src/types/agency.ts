@@ -118,6 +118,32 @@ export interface MetricSnapshot {
 
 export type MetricSnapshotInput = Omit<MetricSnapshot, 'id' | 'created_at'>
 
+export interface KpiExplanation {
+  metric: string
+  meaning: string
+}
+
+export interface ExecutiveReportAnalysis {
+  headline: string
+  overview: string
+  kpi_explanations: KpiExplanation[]
+  highlights: string[]
+  attention_points: string[]
+  next_steps: string[]
+}
+
+export interface ClientReport {
+  id: string
+  client_id: string
+  client_name: string
+  period_label: string
+  analysis: ExecutiveReportAnalysis
+  ai_summary: string
+  pdf_url: string
+  pdf_base64?: string
+  created_at: string
+}
+
 export type ModuleId =
   | 'dashboard_clientes'
   | 'prospeccao'

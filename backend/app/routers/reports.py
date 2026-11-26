@@ -1,12 +1,15 @@
 from fastapi import APIRouter
 
+from app.services.report_service import (
+    GenerateReportRequest,
+    GenerateReportResponse,
+    generate_executive_report,
+)
+
 router = APIRouter(prefix="/api/reports", tags=["reports"])
 
 
-@router.get("/status")
-async def reports_phase_status() -> dict:
-    return {
-        "phase": 2,
-        "status": "planned",
-        "message": "Resumo executivo com Gemini e exportação PDF serão ativados na Fase 2.",
-    }
+@router.post("/generate", response_model=GenerateReportResponse)
+async def create_client_report(payload: GenerateReportRequest) -> GenerateReportResponse:
+    """Consolida métricas do período, gera análise executiva didática e exporta PDF em base64."""
+    return await generate_executive_report(payload)

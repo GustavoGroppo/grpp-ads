@@ -54,9 +54,8 @@ export function Sidebar({
     },
     {
       id: 'relatorios',
-      label: 'Relatórios',
+      label: 'Relatórios & PDF',
       icon: FileText,
-      badge: 'Fase 2',
     },
     {
       id: 'estudio_criativo',

@@ -1,6 +1,21 @@
-import { FileText, Sparkles } from 'lucide-react'
-import { useState } from 'react'
-import type { Client } from '../../types/agency'
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  BookOpen,
+  CheckCircle2,
+  Download,
+  FileText,
+  Printer,
+  Sparkles,
+} from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { formatBRL, formatBRLDetailed, getInitials } from '../../lib/formatters'
+import { metricsService } from '../../services/metricsService'
+import {
+  buildDidacticAnalysis,
+  reportsService,
+} from '../../services/reportsService'
+import type { Client, ClientReport, MetricSnapshot } from '../../types/agency'
 
 interface ReportsModuleProps {
   clients: Client[]
@@ -10,80 +25,381 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
   const [selectedClientId, setSelectedClientId] = useState<string>(
     clients[0]?.id ?? '',
   )
+  const [periodLabel, setPeriodLabel] = useState('Jun/2026 a Nov/2026 (Semestral)')
+  const [metrics, setMetrics] = useState<MetricSnapshot[]>([])
+  const [currentReport, setCurrentReport] = useState<ClientReport | null>(null)
+  const [history, setHistory] = useState<ClientReport[]>([])
+  const [generating, setGenerating] = useState(false)
 
-  const selectedClient = clients.find((c) => c.id === selectedClientId) ?? null
+  const selectedClient = useMemo(
+    () => clients.find((c) => c.id === selectedClientId) ?? null,
+    [clients, selectedClientId],
+  )
+
+  useEffect(() => {
+    if (!selectedClientId || !selectedClient) return
+    let active = true
+    Promise.all([
+      metricsService.listByClient(selectedClientId),
+      reportsService.listByClient(selectedClientId),
+    ]).then(([snaps, savedReports]) => {
+      if (!active) return
+      setMetrics(snaps)
+      setHistory(savedReports)
+      if (savedReports.length > 0) {
+        setCurrentReport(savedReports[0])
+      } else {
+        const previewAnalysis = buildDidacticAnalysis(
+          selectedClient,
+          periodLabel,
+          snaps,
+        )
+        setCurrentReport({
+          id: 'preview',
+          client_id: selectedClient.id,
+          client_name: selectedClient.name,
+          period_label: periodLabel,
+          analysis: previewAnalysis,
+          ai_summary: previewAnalysis.overview,
+          pdf_url: '',
+          created_at: new Date().toISOString(),
+        })
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [selectedClientId, selectedClient, periodLabel])
+
+  const totals = useMemo(() => {
+    const spend = metrics.reduce((s, m) => s + m.spend, 0)
+    const clicks = metrics.reduce((s, m) => s + m.clicks, 0)
+    const conversions = metrics.reduce((s, m) => s + m.conversions, 0)
+    const sessions = metrics.reduce((s, m) => s + m.sessions, 0)
+    const cpc = clicks > 0 ? spend / clicks : 0
+    const cpl = conversions > 0 ? spend / conversions : 0
+    const roas =
+      metrics.length > 0
+        ? metrics.reduce((s, m) => s + m.roas, 0) / metrics.length
+        : 0
+    return { spend, clicks, conversions, sessions, cpc, cpl, roas }
+  }, [metrics])
+
+  const handleGenerate = async () => {
+    if (!selectedClient) return
+    setGenerating(true)
+    try {
+      const report = await reportsService.generateReport(
+        selectedClient,
+        periodLabel,
+        metrics,
+      )
+      setCurrentReport(report)
+      setHistory((prev) => [report, ...prev])
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  const handleDownloadPdf = () => {
+    if (currentReport?.pdf_base64) {
+      const byteCharacters = atob(currentReport.pdf_base64)
+      const byteNumbers = new Array(byteCharacters.length)
+      for (let i = 0; i < byteCharacters.length; i++) {
+        byteNumbers[i] = byteCharacters.charCodeAt(i)
+      }
+      const byteArray = new Uint8Array(byteNumbers)
+      const blob = new Blob([byteArray], { type: 'application/pdf' })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      const slug = (selectedClient?.name || 'cliente')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+      link.href = url
+      link.download = `relatorio-executivo-${slug}.pdf`
+      link.click()
+      URL.revokeObjectURL(url)
+      return
+    }
+    window.print()
+  }
+
+  const brandColor = selectedClient?.brand_colors.primary || '#3b82f6'
+  const analysis = currentReport?.analysis
 
   return (
     <div className="space-y-6">
+      {/* Header & Controls */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
-              Relatórios Automatizados
-            </h1>
-            <span className="rounded border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] font-medium text-zinc-400">
-              Fase 2
-            </span>
-          </div>
+          <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
+            Relatórios Executivos & Exportação PDF
+          </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Resumo executivo com Gemini API e exportação em PDF padronizado.
+            Relatório didático e explicativo com diagnóstico de IA, glossário de métricas e plano de ação para o cliente.
           </p>
         </div>
 
-        <select
-          value={selectedClientId}
-          onChange={(e) => setSelectedClientId(e.target.value)}
-          className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs font-medium text-zinc-100 focus:border-blue-500 focus:outline-none"
-        >
-          {clients.map((client) => (
-            <option key={client.id} value={client.id}>
-              {client.name}
-            </option>
-          ))}
-        </select>
-      </div>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            value={selectedClientId}
+            onChange={(e) => setSelectedClientId(e.target.value)}
+            className="rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-100 focus:border-blue-500 focus:outline-none"
+          >
+            {clients.map((client) => (
+              <option key={client.id} value={client.id}>
+                {client.name}
+              </option>
+            ))}
+          </select>
 
-      <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-sm font-medium text-zinc-100">
-              <FileText className="h-4 w-4 text-blue-400" />
-              Pipeline de Relatório do Período
-            </div>
-            <p className="text-xs text-zinc-400">
-              Cliente selecionado:{' '}
-              <span className="font-medium text-zinc-200">
-                {selectedClient?.name ?? 'Nenhum'}
-              </span>
-            </p>
-          </div>
+          <select
+            value={periodLabel}
+            onChange={(e) => setPeriodLabel(e.target.value)}
+            className="rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs text-zinc-300 focus:border-blue-500 focus:outline-none"
+          >
+            <option value="Novembro/2026 (Mensal)">Novembro/2026 (Mensal)</option>
+            <option value="Out/2026 a Nov/2026 (Bimestral)">Out/2026 a Nov/2026 (Bimestral)</option>
+            <option value="Jun/2026 a Nov/2026 (Semestral)">Jun/2026 a Nov/2026 (Semestral)</option>
+          </select>
 
           <button
             type="button"
-            disabled
-            className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-500"
+            onClick={handleGenerate}
+            disabled={generating}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            Gerar Relatório do Período (Fase 2)
+            {generating ? 'Consolidando com IA...' : 'Gerar Relatório do Período'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDownloadPdf}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3.5 py-2 text-xs font-medium text-zinc-100 hover:bg-zinc-700"
+          >
+            {currentReport?.pdf_base64 ? (
+              <>
+                <Download className="h-3.5 w-3.5 text-emerald-400" />
+                Baixar PDF Oficial
+              </>
+            ) : (
+              <>
+                <Printer className="h-3.5 w-3.5 text-blue-400" />
+                Exportar / Imprimir PDF
+              </>
+            )}
           </button>
         </div>
-
-        <div className="mt-6 grid grid-cols-1 gap-3 border-t border-zinc-800/80 pt-5 sm:grid-cols-3">
-          {[
-            ['1. Consolidação', 'Lê métricas do período na tabela metrics_snapshots.'],
-            ['2. Análise Gemini', 'Gera destaques, pontos de atenção e próximos passos.'],
-            ['3. Exportação PDF', 'Micro-serviço FastAPI exporta PDF com logo e salva no Storage.'],
-          ].map(([title, desc]) => (
-            <div
-              key={title}
-              className="rounded-lg border border-zinc-800/70 bg-zinc-900/40 p-3.5"
-            >
-              <p className="text-xs font-medium text-zinc-200">{title}</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">{desc}</p>
-            </div>
-          ))}
-        </div>
       </div>
+
+      {/* Standardized Report Document Sheet */}
+      {selectedClient && analysis && (
+        <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-[#111114] shadow-2xl">
+          {/* Document Top Banner with Client Brand Kit Accent */}
+          <div
+            className="border-b border-zinc-800 px-6 py-6 sm:px-8"
+            style={{
+              background: `radial-gradient(circle at 90% 20%, ${brandColor}24, transparent 55%), #131318`,
+              borderTop: `3px solid ${brandColor}`,
+            }}
+          >
+            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+              <div className="flex items-center gap-3.5">
+                <div
+                  className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 text-sm font-bold text-zinc-50"
+                  style={{ backgroundColor: `${brandColor}30` }}
+                >
+                  {getInitials(selectedClient.name)}
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Agency OS · Relatório Executivo Padronizado
+                    </span>
+                  </div>
+                  <h2 className="mt-0.5 text-lg font-semibold text-zinc-50">
+                    {selectedClient.name} — {selectedClient.niche || 'Performance Digital'}
+                  </h2>
+                </div>
+              </div>
+
+              <div className="text-left sm:text-right">
+                <span className="rounded-md border border-zinc-700/80 bg-zinc-900/90 px-2.5 py-1 font-mono text-xs text-zinc-200">
+                  Período: {periodLabel}
+                </span>
+                <p className="mt-1.5 text-[11px] text-zinc-500">
+                  IDs integrados: Ads {selectedClient.google_ads_id || 'ativo'} · GA4{' '}
+                  {selectedClient.ga4_property_id || 'ativo'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-6 sm:p-8 space-y-8">
+            {/* Section 1: Executive Summary */}
+            <section className="space-y-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                <FileText className="h-3.5 w-3.5 text-blue-400" />
+                1. Resumo Executivo da Operação
+              </div>
+              <div className="rounded-xl border border-zinc-800/90 bg-zinc-900/50 p-4 text-sm leading-relaxed text-zinc-200">
+                {analysis.overview}
+              </div>
+            </section>
+
+            {/* Section 2: Didactic KPI Cards ("Entenda Seus Números") */}
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  <BookOpen className="h-3.5 w-3.5 text-blue-400" />
+                  2. Guia Explicativo de Resultados (O que cada número significa)
+                </div>
+                <span className="text-[11px] text-zinc-500">
+                  Linguagem transparente para tomada de decisão
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
+                <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4 space-y-1.5">
+                  <span className="text-xs text-zinc-400">Investimento em Mídia</span>
+                  <p className="font-mono text-xl font-semibold text-zinc-50 tabular-nums">
+                    {formatBRL(totals.spend)}
+                  </p>
+                  <p className="text-xs leading-relaxed text-zinc-400">
+                    Verba total aplicada nos anúncios do Google Ads e Meta Ads para alcançar clientes prontos para comprar.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4 space-y-1.5">
+                  <span className="text-xs text-zinc-400">
+                    Cliques ({totals.clicks.toLocaleString('pt-BR')}) & Sessões GA4
+                  </span>
+                  <p className="font-mono text-xl font-semibold text-zinc-50 tabular-nums">
+                    {totals.sessions.toLocaleString('pt-BR')} visitas
+                  </p>
+                  <p className="text-xs leading-relaxed text-zinc-400">
+                    Pessoas reais que clicaram nos anúncios e abriram o site/Landing Page da{' '}
+                    {selectedClient.name}.
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-zinc-800 bg-zinc-900/40 p-4 space-y-1.5">
+                  <span className="text-xs text-zinc-400">Conversões (Oportunidades)</span>
+                  <p className="font-mono text-xl font-semibold text-emerald-400 tabular-nums">
+                    {totals.conversions} leads
+                  </p>
+                  <p className="text-xs leading-relaxed text-zinc-400">
+                    Contatos diretos no WhatsApp ou agendamentos rastreados. Custo médio de{' '}
+                    <strong className="text-zinc-200">{formatBRLDetailed(totals.cpl)}</strong> por lead.
+                  </p>
+                </div>
+              </div>
+
+              {/* Detailed KPI Dictionary List */}
+              <div className="divide-y divide-zinc-800/70 rounded-xl border border-zinc-800/90 bg-zinc-900/30">
+                {analysis.kpi_explanations.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="flex flex-col justify-between gap-1.5 px-4 py-3 sm:flex-row sm:items-center"
+                  >
+                    <span className="font-mono text-xs font-semibold text-zinc-100">
+                      {item.metric}
+                    </span>
+                    <span className="text-xs text-zinc-400 sm:max-w-xl sm:text-right">
+                      {item.meaning}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            {/* Section 3: Highlights, Attention Points & Next Steps */}
+            <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+              {/* Destaques */}
+              <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-5 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                  3. Destaques Positivos
+                </div>
+                <ul className="space-y-2.5 text-xs leading-relaxed text-zinc-200">
+                  {analysis.highlights.map((item, i) => (
+                    <li key={i} className="flex gap-2">
+                      <span className="text-emerald-400">•</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Pontos de Atenção */}
+              <div className="rounded-xl border border-amber-500/20 bg-amber-500/5 p-5 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+                  4. Pontos de Atenção
+                </div>
+                <ul className="space-y-2.5 text-xs leading-relaxed text-zinc-200">
+                  {analysis.attention_points.map((item, i) => (
+                    <li key={i} className="flex gap-2">
+                      <span className="text-amber-400">•</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              {/* Próximos Passos */}
+              <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 p-5 space-y-3">
+                <div className="flex items-center gap-2 text-xs font-semibold text-blue-300">
+                  <ArrowUpRight className="h-4 w-4 shrink-0 text-blue-400" />
+                  5. Plano de Ação (Próximo Ciclo)
+                </div>
+                <ul className="space-y-2.5 text-xs leading-relaxed text-zinc-200">
+                  {analysis.next_steps.map((item, i) => (
+                    <li key={i} className="flex gap-2">
+                      <span className="font-mono text-blue-400">{i + 1}.</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          </div>
+        </div>
+      )}
+
+      {/* Saved Reports History */}
+      {history.length > 0 && (
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-5">
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+            Histórico de Relatórios Emitidos para {selectedClient?.name}
+          </h3>
+          <div className="mt-3 divide-y divide-zinc-800/70">
+            {history.map((rep) => (
+              <div
+                key={rep.id}
+                className="flex items-center justify-between py-2.5 text-xs"
+              >
+                <div>
+                  <span className="font-medium text-zinc-200">
+                    {rep.period_label}
+                  </span>
+                  <span className="ml-2 text-zinc-500">
+                    · Gerado em {new Date(rep.created_at).toLocaleDateString('pt-BR')}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCurrentReport(rep)}
+                  className="text-blue-400 hover:text-blue-300"
+                >
+                  Visualizar
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { API_BASE_URL, isSupabaseConfigured, supabase } from '../lib/supabase'
+import { API_BASE_URL, getSupabase } from '../lib/supabase'
 import type {
   AdsCampaignPlan,
   CampaignEvaluationResponse,
@@ -186,7 +186,8 @@ function buildLocalCampaignPlan(params: {
 
 export const operationsService = {
   async getChecklist(client: Client): Promise<ChecklistTask[]> {
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const { data } = await supabase
         .from('client_checklists')
         .select('*')
@@ -226,7 +227,8 @@ export const operationsService = {
     all[client.id] = next
     writeAllChecklists(all)
 
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const target = next.find((t) => t.task_key === taskKey)
       if (target) {
         await supabase.from('client_checklists').upsert(

@@ -1,4 +1,4 @@
-import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import { getSupabase } from '../lib/supabase'
 import type { MetricSnapshot, MetricSnapshotInput, MetricSource } from '../types/agency'
 
 const STORAGE_KEY = 'agency_os_metrics_v2'
@@ -31,7 +31,8 @@ function formatMonthLabel(dateStr: string): string {
 
 export const metricsService = {
   async listByClient(clientId: string): Promise<MetricSnapshot[]> {
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const { data, error } = await supabase
         .from('metrics_snapshots')
         .select('*')
@@ -63,7 +64,8 @@ export const metricsService = {
   },
 
   async create(input: MetricSnapshotInput): Promise<MetricSnapshot> {
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const { data, error } = await supabase
         .from('metrics_snapshots')
         .insert([

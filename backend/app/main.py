@@ -52,15 +52,54 @@ def _clean_env_val(value: str) -> str:
 
 @app.get("/health")
 async def health_check() -> dict:
+    existing = dotenv_values(ROOT_ENV) if ROOT_ENV.exists() else {}
+    supa_url = _clean_env_val(settings.supabase_url or str(existing.get("VITE_SUPABASE_URL") or ""))
+    supa_anon = _clean_env_val(str(existing.get("VITE_SUPABASE_ANON_KEY") or ""))
     return {
         "status": "ok",
         "services": {
-            "supabase_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
+            "supabase_configured": bool(
+                supa_url
+                and not "seu-projeto.supabase.co" in supa_url
+                and (settings.supabase_service_role_key or supa_anon)
+            ),
             "gemini_configured": bool(settings.gemini_api_key),
             "google_places_configured": bool(settings.google_places_api_key),
             "pexels_configured": bool(settings.pexels_api_key),
         },
     }
+
+
+@app.get("/api/system/public-config")
+async def get_public_config() -> dict:
+    existing = dotenv_values(ROOT_ENV) if ROOT_ENV.exists() else {}
+    supa_url = _clean_env_val(settings.supabase_url or str(existing.get("VITE_SUPABASE_URL") or ""))
+    supa_anon = _clean_env_val(str(existing.get("VITE_SUPABASE_ANON_KEY") or ""))
+    if "seu-projeto.supabase.co" in supa_url:
+        supa_url = ""
+    if "sua-anon-key-aqui" in supa_anon:
+        supa_anon = ""
+
+    return {
+        "supabase_url": supa_url,
+        "supabase_anon_key": supa_anon,
+        "agency_name": _clean_env_val(settings.agency_name or str(existing.get("AGENCY_NAME") or "Agency OS")),
+        "services": {
+            "supabase_configured": bool(supa_url and supa_anon),
+            "supabase_service_role_configured": bool(settings.supabase_service_role_key),
+            "gemini_configured": bool(settings.gemini_api_key),
+            "google_places_configured": bool(settings.google_places_api_key),
+            "pexels_configured": bool(settings.pexels_api_key),
+        },
+    }
+
+
+@app.get("/api/system/schema")
+async def get_schema_sql() -> dict:
+    schema_path = ROOT_ENV.parent / "schema.sql"
+    if not schema_path.exists():
+        return {"sql": ""}
+    return {"sql": schema_path.read_text(encoding="utf-8")}
 
 
 @app.post("/api/system/save-env")
@@ -119,7 +158,16 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
         return {
             "ok": True,
             "env_path": str(ROOT_ENV),
-            "needs_rebuild": bool(_clean_env_val(payload.supabase_url) or _clean_env_val(payload.supabase_anon_key)),
+            "supabase_url": supa_url,
+            "supabase_anon_key": supa_anon,
+            "agency_name": agency,
+            "services": {
+                "supabase_configured": bool(supa_url and supa_anon),
+                "supabase_service_role_configured": bool(supa_srv),
+                "gemini_configured": bool(gemini_key),
+                "google_places_configured": bool(places_key),
+                "pexels_configured": bool(pexels_key),
+            },
         }
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Falha ao salvar .env: {exc}") from exc

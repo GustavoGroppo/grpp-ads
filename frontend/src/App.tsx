@@ -9,6 +9,10 @@ import { CreativeStudioModule } from './components/placeholders/CreativeStudioMo
 import { PerformanceModule } from './components/placeholders/PerformanceModule'
 import { ReportsModule } from './components/placeholders/ReportsModule'
 import { ProspectsModule } from './components/prospects/ProspectsModule'
+import {
+  getIsSupabaseConfigured,
+  syncPublicConfigFromBackend,
+} from './lib/supabase'
 import { clientsService } from './services/clientsService'
 import { operationsService } from './services/operationsService'
 import { prospectsService } from './services/prospectsService'
@@ -38,6 +42,9 @@ export function App() {
   const [loading, setLoading] = useState(true)
   const [toast, setToast] = useState<ToastState | null>(null)
   const [connectionsOpen, setConnectionsOpen] = useState(false)
+  const [supabaseConnected, setSupabaseConnected] = useState(() =>
+    getIsSupabaseConfigured(),
+  )
 
   const showToast = useCallback(
     (
@@ -63,6 +70,25 @@ export function App() {
     [],
   )
 
+  const reloadWorkspaceData = useCallback(async () => {
+    try {
+      const [clientsData, prospectsData] = await Promise.all([
+        clientsService.list(),
+        prospectsService.list(),
+      ])
+      setClients(clientsData)
+      setProspects(prospectsData)
+      setSupabaseConnected(getIsSupabaseConfigured())
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao sincronizar dados com o banco.',
+        { type: 'error' },
+      )
+    }
+  }, [showToast])
+
   useEffect(() => {
     for (const key of LEGACY_MOCK_STORAGE_KEYS) {
       localStorage.removeItem(key)
@@ -71,6 +97,10 @@ export function App() {
     let mounted = true
     async function loadData() {
       try {
+        await syncPublicConfigFromBackend()
+        if (mounted) {
+          setSupabaseConnected(getIsSupabaseConfigured())
+        }
         const [clientsData, prospectsData] = await Promise.all([
           clientsService.list(),
           prospectsService.list(),
@@ -194,6 +224,7 @@ export function App() {
         clientsCount={clients.filter((c) => c.status === 'ativo').length}
         prospectsCount={prospects.filter((p) => p.stage !== 'perdido').length}
         isDesktopApp={isDesktopApp}
+        supabaseConnected={supabaseConnected}
         onOpenConnections={() => setConnectionsOpen(true)}
       />
 
@@ -263,6 +294,7 @@ export function App() {
       <ConnectionsModal
         open={connectionsOpen}
         onClose={() => setConnectionsOpen(false)}
+        onConnectionsUpdated={reloadWorkspaceData}
       />
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />

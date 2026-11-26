@@ -1,4 +1,4 @@
-import { isSupabaseConfigured, supabase } from '../lib/supabase'
+import { getSupabase } from '../lib/supabase'
 import type { Client, ClientInput, Prospect, ProspectInput, ProspectStage } from '../types/agency'
 import { clientsService } from './clientsService'
 
@@ -40,7 +40,8 @@ function normalizeProspectRow(row: Record<string, unknown>): Prospect {
 
 export const prospectsService = {
   async list(): Promise<Prospect[]> {
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const { data, error } = await supabase
         .from('prospects')
         .select('*')
@@ -52,7 +53,8 @@ export const prospectsService = {
   },
 
   async create(input: ProspectInput): Promise<Prospect> {
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const { data, error } = await supabase
         .from('prospects')
         .insert([input])
@@ -77,7 +79,8 @@ export const prospectsService = {
     id: string,
     patch: Partial<ProspectInput> & { converted_client_id?: string | null },
   ): Promise<Prospect> {
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const { data, error } = await supabase
         .from('prospects')
         .update(patch)
@@ -101,7 +104,8 @@ export const prospectsService = {
   },
 
   async remove(id: string): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const { error } = await supabase.from('prospects').delete().eq('id', id)
       if (error) throw new Error(error.message)
       return

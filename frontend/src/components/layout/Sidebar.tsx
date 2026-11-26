@@ -12,7 +12,6 @@ import {
   X,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { isSupabaseConfigured } from '../../lib/supabase'
 import type { ModuleId } from '../../types/agency'
 
 interface BeforeInstallPromptEvent extends Event {
@@ -26,6 +25,7 @@ interface SidebarProps {
   clientsCount: number
   prospectsCount: number
   isDesktopApp: boolean
+  supabaseConnected: boolean
   onOpenConnections: () => void
 }
 
@@ -43,6 +43,7 @@ export function Sidebar({
   clientsCount,
   prospectsCount,
   isDesktopApp,
+  supabaseConnected,
   onOpenConnections,
 }: SidebarProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -224,10 +225,10 @@ export function Sidebar({
           <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-zinc-400">
             <span
               className={`h-1.5 w-1.5 rounded-full ${
-                isSupabaseConfigured ? 'bg-emerald-400' : 'bg-amber-400'
+                supabaseConnected ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
             />
-            {isSupabaseConfigured ? 'Cloud' : 'Configurar'}
+            {supabaseConnected ? 'Conectado' : 'Conectar'}
           </span>
         </button>
       </div>

@@ -1,4 +1,4 @@
-import { API_BASE_URL, isSupabaseConfigured, supabase } from '../lib/supabase'
+import { API_BASE_URL, getSupabase } from '../lib/supabase'
 import type {
   Client,
   ClientReport,
@@ -190,7 +190,8 @@ export function buildDidacticAnalysis(
 export const reportsService = {
   async listByClient(clientId: string): Promise<ClientReport[]> {
     const local = readLocalReports().filter((r) => r.client_id === clientId)
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const { data } = await supabase
         .from('reports')
         .select('*')
@@ -288,7 +289,8 @@ export const reportsService = {
       created_at: new Date().toISOString(),
     }
 
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       await supabase.from('reports').insert([
         {
           client_id: client.id,

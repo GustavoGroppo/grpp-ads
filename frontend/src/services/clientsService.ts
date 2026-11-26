@@ -1,4 +1,4 @@
-import { STORAGE_BUCKET, isSupabaseConfigured, supabase } from '../lib/supabase'
+import { STORAGE_BUCKET, getSupabase } from '../lib/supabase'
 import type { Client, ClientInput } from '../types/agency'
 
 const STORAGE_KEY = 'agency_os_clients_v2'
@@ -45,7 +45,8 @@ function normalizeClientRow(row: Record<string, unknown>): Client {
 
 export const clientsService = {
   async list(): Promise<Client[]> {
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const { data, error } = await supabase
         .from('clients')
         .select('*')
@@ -57,7 +58,8 @@ export const clientsService = {
   },
 
   async create(input: ClientInput): Promise<Client> {
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const { data, error } = await supabase
         .from('clients')
         .insert([input])
@@ -79,7 +81,8 @@ export const clientsService = {
   },
 
   async update(id: string, patch: Partial<ClientInput>): Promise<Client> {
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const { data, error } = await supabase
         .from('clients')
         .update(patch)
@@ -107,7 +110,8 @@ export const clientsService = {
   },
 
   async remove(id: string): Promise<void> {
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const { error } = await supabase.from('clients').delete().eq('id', id)
       if (error) throw new Error(error.message)
       return
@@ -118,7 +122,8 @@ export const clientsService = {
   },
 
   async uploadLogo(file: File): Promise<string> {
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       const ext = file.name.split('.').pop()?.toLowerCase() || 'png'
       const path = `logos/${crypto.randomUUID()}.${ext}`
       const { error } = await supabase.storage

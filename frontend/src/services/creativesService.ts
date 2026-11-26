@@ -1,4 +1,4 @@
-import { API_BASE_URL, isSupabaseConfigured, supabase } from '../lib/supabase'
+import { API_BASE_URL, getSupabase } from '../lib/supabase'
 import type {
   Client,
   CreativeFormat,
@@ -173,7 +173,8 @@ export const creativesService = {
       created_at: new Date().toISOString(),
     }
 
-    if (isSupabaseConfigured && supabase) {
+    const supabase = getSupabase()
+    if (supabase) {
       await supabase.from('creatives').insert([
         {
           client_id: client.id,

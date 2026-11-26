@@ -157,6 +157,33 @@ export interface ReelsScene {
   on_screen_text: string
 }
 
+export type PhotoStylePreset = 'studio' | 'environment' | 'macro' | 'specialist'
+
+export interface PhotoGenerateResult {
+  configured: boolean
+  provider: string
+  data_url: string
+  prompt_used: string
+  error: string
+}
+
+export interface StockPhotoItem {
+  id: string
+  title: string
+  photographer: string
+  source: string
+  thumb_url: string
+  full_url: string
+}
+
+export interface StockPhotoSearchResult {
+  source: string
+  query: string
+  photos: StockPhotoItem[]
+  needs_key: boolean
+  error: string
+}
+
 export interface CreativeItem {
   id: string
   client_id: string
@@ -169,6 +196,7 @@ export interface CreativeItem {
   hashtags: string[]
   reels_scenes: ReelsScene[]
   prompt_used: string
+  visual_prompt?: string
   asset_url: string
   status: string
   created_at: string
@@ -309,6 +337,7 @@ export interface SystemHealthStatus {
     supabase_configured: boolean
     gemini_configured: boolean
     google_places_configured: boolean
+    pexels_configured?: boolean
   }
 }
 

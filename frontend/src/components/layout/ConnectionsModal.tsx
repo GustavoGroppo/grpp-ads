@@ -30,14 +30,18 @@ SUPABASE_URL=https://seu-projeto.supabase.co
 SUPABASE_SERVICE_ROLE_KEY=sua-service-role-key-aqui
 SUPABASE_STORAGE_BUCKET=agency-assets
 
-# 2. Inteligência Artificial (Google Gemini - gratuito no Google AI Studio)
+# 2. Inteligência Artificial & Fotos IA (Google Gemini + Imagen - AI Studio)
 GEMINI_API_KEY=sua-gemini-api-key-aqui
 GEMINI_MODEL=gemini-2.5-flash
+GEMINI_IMAGE_MODEL=imagen-3.0-generate-002
 
-# 3. Google Places API (Opcional - OpenStreetMap já funciona sem chave)
+# 3. Banco de Fotos Studio Pexels (Opcional gratuito p/ Estúdio Criativo)
+PEXELS_API_KEY=
+
+# 4. Google Places API (Opcional - OpenStreetMap já funciona sem chave)
 GOOGLE_PLACES_API_KEY=
 
-# 4. Identidade da Sua Agência (para Propostas e Relatórios PDF)
+# 5. Identidade da Sua Agência (para Propostas e Relatórios PDF)
 AGENCY_NAME=Sua Agência
 `
 
@@ -237,7 +241,7 @@ export function ConnectionsModal({ open, onClose }: ConnectionsModalProps) {
             <div className="rounded-xl border border-zinc-800 bg-[#111114] p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-zinc-100">
-                  2. Inteligência Artificial para Anúncios, Pitch &amp; Relatórios (Google Gemini)
+                  2. Inteligência Artificial + Fotografia IA (Google Gemini &amp; Imagen)
                 </span>
                 <a
                   href="https://aistudio.google.com/apikey"
@@ -250,14 +254,34 @@ export function ConnectionsModal({ open, onClose }: ConnectionsModalProps) {
                 </a>
               </div>
               <p className="text-xs text-zinc-400">
-                Crie sua API Key gratuita no Google AI Studio e preencha <code className="font-mono text-zinc-200">GEMINI_API_KEY</code> no <code className="font-mono text-zinc-200">.env</code>. Isso libera geração inteligente de títulos 10/10 com base no site, mensagens de WhatsApp e análises executivas.
+                Crie sua API Key gratuita no Google AI Studio e preencha <code className="font-mono text-zinc-200">GEMINI_API_KEY</code> no <code className="font-mono text-zinc-200">.env</code>. Isso libera fotos publicitárias por IA no Estúdio Criativo, títulos 10/10 pelo site, pitch e análises executivas.
               </p>
             </div>
 
             <div className="rounded-xl border border-zinc-800 bg-[#111114] p-4 space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-zinc-100">
-                  3. Prospecção Local (OpenStreetMap já ativo · Google Places opcional)
+                  3. Banco de Fotos Studio em Alta Resolução (Pexels — Gratuito, Opcional)
+                </span>
+                <a
+                  href="https://www.pexels.com/api/"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] text-blue-400 hover:underline"
+                >
+                  API Pexels Grátis
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+              <p className="text-xs text-zinc-400">
+                Para buscar fotos comerciais de estúdio no Estúdio Criativo com máxima qualidade, gere uma chave gratuita da API Pexels e preencha <code className="font-mono text-zinc-200">PEXELS_API_KEY</code> (você também pode subir fotos reais do seu computador a qualquer momento).
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-zinc-800 bg-[#111114] p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-zinc-100">
+                  4. Prospecção Local (OpenStreetMap já ativo · Google Places opcional)
                 </span>
               </div>
               <p className="text-xs text-zinc-400">
@@ -268,7 +292,7 @@ export function ConnectionsModal({ open, onClose }: ConnectionsModalProps) {
             <div className="rounded-xl border border-zinc-800 bg-[#111114] p-4 space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-zinc-100">
-                  4. Criar arquivo único <code className="font-mono text-blue-400">.env</code> na raiz (<code className="font-mono">grpp-ads\.env</code>)
+                  5. Criar arquivo único <code className="font-mono text-blue-400">.env</code> na raiz (<code className="font-mono">grpp-ads\.env</code>)
                 </span>
                 <button
                   type="button"

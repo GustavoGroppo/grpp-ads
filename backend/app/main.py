@@ -42,6 +42,7 @@ async def health_check() -> dict:
             "supabase_configured": bool(settings.supabase_url and settings.supabase_service_role_key),
             "gemini_configured": bool(settings.gemini_api_key),
             "google_places_configured": bool(settings.google_places_api_key),
+            "pexels_configured": bool(settings.pexels_api_key),
         },
     }
 

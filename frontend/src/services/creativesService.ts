@@ -4,7 +4,10 @@ import type {
   CreativeFormat,
   CreativeItem,
   CreativeType,
+  PhotoGenerateResult,
+  PhotoStylePreset,
   ReelsScene,
+  StockPhotoSearchResult,
 } from '../types/agency'
 
 const STORAGE_KEY = 'agency_os_creatives_v2'
@@ -39,15 +42,16 @@ export function buildLocalCreativeConcept(
     'Atendimento Especializado'
   const promptUsed = `Cliente: ${client.name} | Nicho: ${client.niche} | Tipo: ${params.type} (${params.format}) | Objetivo: ${params.objective} | Tema: ${topic}`
 
-  let headline = `Excelência em ${topic} com agendamento imediato`
-  let subheadline = `${client.name} · Tecnologia, precisão e atendimento próximo.`
-  let ctaText = 'Chamar no WhatsApp Agora'
+  let headline = `Padrão superior em ${topic}`
+  let subheadline = `${client.name} · Atendimento especializado, tecnologia e foco no seu resultado.`
+  let ctaText = 'Agendar Atendimento'
   let scenes: ReelsScene[] = []
+  const visualPrompt = `High-end commercial editorial photograph for ${client.niche || 'modern business'} highlighting ${topic}, studio rim lighting, shallow depth of field, clean lower negative space, zero text`
 
   if (params.type === 'video') {
     headline = `3 motivos para não adiar seu atendimento de ${topic.toLowerCase()}`
     subheadline = `Conheça o padrão ${client.name} e agende pelo WhatsApp.`
-    ctaText = 'Toque em Saiba Mais ↓'
+    ctaText = 'Chamar no WhatsApp ↓'
     scenes = [
       {
         time_range: '00s - 03s (Gancho Visual)',
@@ -95,6 +99,7 @@ export function buildLocalCreativeConcept(
     hashtags: [`#${cleanTag}`, `#${clientTag}`, '#atendimentopremium'],
     reels_scenes: scenes,
     prompt_used: promptUsed,
+    visual_prompt: visualPrompt,
     asset_url: '',
     status: 'aprovado',
   }
@@ -132,7 +137,7 @@ export const creativesService = {
           objective: params.objective,
           custom_topic: params.customTopic,
         }),
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(12000),
       })
 
       if (response.ok) {
@@ -143,6 +148,7 @@ export const creativesService = {
           caption: string
           hashtags: string[]
           prompt_used: string
+          visual_prompt?: string
           reels_scenes: ReelsScene[]
         }
         draft = {
@@ -153,6 +159,7 @@ export const creativesService = {
           caption: data.caption,
           hashtags: data.hashtags,
           prompt_used: data.prompt_used,
+          visual_prompt: data.visual_prompt || draft.visual_prompt,
           reels_scenes: data.reels_scenes ?? [],
         }
       }
@@ -182,5 +189,82 @@ export const creativesService = {
     const all = readLocalCreatives()
     writeLocalCreatives([created, ...all])
     return created
+  },
+
+  async generatePhoto(params: {
+    client_name: string
+    niche: string
+    topic: string
+    visual_prompt: string
+    style_preset: PhotoStylePreset
+    format: CreativeFormat
+  }): Promise<PhotoGenerateResult> {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/creatives/generate-photo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+        signal: AbortSignal.timeout(45000),
+      })
+      if (!response.ok) {
+        return {
+          configured: false,
+          provider: '',
+          data_url: '',
+          prompt_used: params.visual_prompt,
+          error: `Erro HTTP ${response.status} ao gerar foto.`,
+        }
+      }
+      return (await response.json()) as PhotoGenerateResult
+    } catch {
+      return {
+        configured: false,
+        provider: '',
+        data_url: '',
+        prompt_used: params.visual_prompt,
+        error: 'Backend Python offline. Inicie o aplicativo ou servidor backend para gerar fotos por IA.',
+      }
+    }
+  },
+
+  async searchStockPhotos(
+    query: string,
+    orientation: 'square' | 'portrait',
+  ): Promise<StockPhotoSearchResult> {
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/creatives/stock-photos`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query, orientation }),
+        signal: AbortSignal.timeout(12000),
+      })
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`)
+      }
+      return (await response.json()) as StockPhotoSearchResult
+    } catch {
+      return {
+        source: 'offline',
+        query,
+        photos: [],
+        needs_key: true,
+        error: 'Não foi possível conectar ao banco de fotos. Verifique sua conexão ou envie uma foto do computador.',
+      }
+    }
+  },
+
+  async proxyImageAsDataUrl(url: string): Promise<string> {
+    if (!url || url.startsWith('data:')) return url
+    const response = await fetch(`${API_BASE_URL}/api/creatives/proxy-image`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url }),
+      signal: AbortSignal.timeout(15000),
+    })
+    if (!response.ok) {
+      throw new Error('Não foi possível baixar a imagem selecionada.')
+    }
+    const data = (await response.json()) as { data_url: string }
+    return data.data_url
   },
 }

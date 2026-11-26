@@ -22,7 +22,9 @@ class Settings(BaseSettings):
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    gemini_image_model: str = "imagen-3.0-generate-002"
 
+    pexels_api_key: str = ""
     google_places_api_key: str = ""
 
     google_ads_developer_token: str = ""

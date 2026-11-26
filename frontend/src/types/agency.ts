@@ -118,12 +118,15 @@ export interface MetricSnapshot {
 
 export type MetricSnapshotInput = Omit<MetricSnapshot, 'id' | 'created_at'>
 
+export type ReportProfile = 'auto' | 'paid_media' | 'website_only'
+
 export interface KpiExplanation {
   metric: string
   meaning: string
 }
 
 export interface ExecutiveReportAnalysis {
+  resolved_profile?: 'paid_media' | 'website_only'
   headline: string
   overview: string
   kpi_explanations: KpiExplanation[]
@@ -141,6 +144,33 @@ export interface ClientReport {
   ai_summary: string
   pdf_url: string
   pdf_base64?: string
+  created_at: string
+}
+
+export type CreativeType = 'image' | 'video'
+export type CreativeFormat = 'feed' | 'stories_reels'
+
+export interface ReelsScene {
+  time_range: string
+  visual: string
+  narration: string
+  on_screen_text: string
+}
+
+export interface CreativeItem {
+  id: string
+  client_id: string
+  type: CreativeType
+  format: CreativeFormat
+  headline: string
+  subheadline: string
+  cta_text: string
+  caption: string
+  hashtags: string[]
+  reels_scenes: ReelsScene[]
+  prompt_used: string
+  asset_url: string
+  status: string
   created_at: string
 }
 

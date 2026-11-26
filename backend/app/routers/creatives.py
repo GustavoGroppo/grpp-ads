@@ -1,12 +1,17 @@
 from fastapi import APIRouter
 
+from app.services.creative_service import (
+    CreativeGenerationRequest,
+    CreativeGenerationResponse,
+    generate_creative_concept,
+)
+
 router = APIRouter(prefix="/api/creatives", tags=["creatives"])
 
 
-@router.get("/status")
-async def creatives_phase_status() -> dict:
-    return {
-        "phase": 3,
-        "status": "planned",
-        "message": "Estúdio Criativo (estáticos e roteiros/vídeos Reels) será ativado na Fase 3.",
-    }
+@router.post("/generate", response_model=CreativeGenerationResponse)
+async def create_creative(
+    payload: CreativeGenerationRequest,
+) -> CreativeGenerationResponse:
+    """Gera conceito de criativo estático (Feed/Stories) ou roteiro cena a cena de Reels com base no Brand Kit."""
+    return await generate_creative_concept(payload)

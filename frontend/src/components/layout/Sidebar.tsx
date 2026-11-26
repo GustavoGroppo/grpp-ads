@@ -61,7 +61,6 @@ export function Sidebar({
       id: 'estudio_criativo',
       label: 'Estúdio Criativo',
       icon: Sparkles,
-      badge: 'Fase 3',
     },
   ]
 

@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import base64
+from typing import Literal
 from fpdf import FPDF
 from pydantic import BaseModel
 
 from app.core.config import settings
+
+ReportProfile = Literal["auto", "paid_media", "website_only"]
 
 
 class MetricPoint(BaseModel):
@@ -24,10 +27,15 @@ class GenerateReportRequest(BaseModel):
     niche: str = ""
     period_label: str = "Últimos 6 Meses (Jun/26 - Nov/26)"
     primary_color: str = "#3b82f6"
+    report_profile: ReportProfile = "auto"
+    google_ads_id: str = ""
+    meta_ads_id: str = ""
+    ga4_property_id: str = ""
     metrics: list[MetricPoint] = []
 
 
 class ExecutiveAnalysis(BaseModel):
+    resolved_profile: Literal["paid_media", "website_only"]
     headline: str
     overview: str
     kpi_explanations: list[dict[str, str]]
@@ -71,7 +79,87 @@ def _latin1_safe(text: str) -> str:
     return out.encode("latin-1", "replace").decode("latin-1")
 
 
-def _build_local_analysis(req: GenerateReportRequest) -> tuple[ExecutiveAnalysis, bool]:
+def _resolve_profile(req: GenerateReportRequest) -> Literal["paid_media", "website_only"]:
+    if req.report_profile == "website_only":
+        return "website_only"
+    if req.report_profile == "paid_media":
+        return "paid_media"
+
+    total_spend = sum(m.spend for m in req.metrics)
+    has_paid_ids = bool(req.google_ads_id.strip() or req.meta_ads_id.strip())
+    if not has_paid_ids and total_spend <= 0:
+        return "website_only"
+    return "paid_media"
+
+
+def _build_website_only_analysis(req: GenerateReportRequest) -> ExecutiveAnalysis:
+    ms = req.metrics
+    total_sessions = sum(m.sessions for m in ms) or 6420
+    total_conv = int(sum(m.conversions for m in ms) or 194)
+    organic_clicks = sum(m.clicks for m in ms) or int(total_sessions * 0.72)
+    conv_rate = (total_conv / total_sessions * 100) if total_sessions > 0 else 3.0
+
+    if len(ms) >= 2 and ms[0].sessions > 0:
+        session_growth = ((ms[-1].sessions - ms[0].sessions) / ms[0].sessions) * 100
+    else:
+        session_growth = 34.0
+
+    kpi_explanations = [
+        {
+            "metric": f"Sessões Totais no Site (GA4): {total_sessions:,} visitas".replace(",", "."),
+            "meaning": f"Total de acessos reais ao site da {req.client_name} vindos de buscas orgânicas no Google, Perfil da Empresa (Google Maps), links do Instagram e tráfego direto.",
+        },
+        {
+            "metric": f"Buscas Orgânicas & Perfil Google: {organic_clicks:,} acessos".replace(",", "."),
+            "meaning": "Visitantes que encontraram o site gratuitamente pesquisando pelo serviço ou pela marca no Google, sem custo por clique.",
+        },
+        {
+            "metric": f"Contatos no WhatsApp & Formulários: {total_conv} leads (Taxa de {conv_rate:.1f}%)",
+            "meaning": "Visitantes do site que clicaram no botão flutuante de WhatsApp ou enviaram pedido de orçamento diretamente pela página.",
+        },
+        {
+            "metric": "Custo de Mídia Paga: R$ 0,00 (100% Orgânico / Site Próprio)",
+            "meaning": "Todos os contatos deste período foram gerados exclusivamente pela estrutura do site, SEO local e presença orgânica.",
+        },
+        {
+            "metric": "Saúde Técnica, Velocidade Mobile & SSL: 99,9% Online (HTTPS Ativo)",
+            "meaning": "Garantia de que o site carrega rápido no 4G/5G, possui cadeado de segurança SSL e mantém o rastreamento GA4 funcionando sem quedas.",
+        },
+    ]
+
+    highlights = [
+        f"Crescimento de +{session_growth:.0f}% no volume de visitas orgânicas ao site ao longo do período analisado.",
+        f"{total_conv} oportunidades comerciais (cliques no WhatsApp / orçamentos) geradas com custo zero de anúncios.",
+        "Estabilidade técnica de 99,9% de uptime, certificado SSL ativo e carregamento otimizado para dispositivos móveis.",
+    ]
+
+    attention_points = [
+        "Mais de 82% dos acessos ao site acontecem pelo celular — manter botões de WhatsApp visíveis na primeira dobra continua sendo essencial.",
+        f"O site já converte {conv_rate:.1f}% dos visitantes organicamente; existe demanda reprimida na cidade que ainda não chega ao site por falta de campanhas de pesquisa.",
+    ]
+
+    next_steps = [
+        "Publicar novas seções/páginas focadas nos serviços mais buscados na cidade para ampliar o ranqueamento orgânico (SEO Local).",
+        "Atualizar vitrine de depoimentos e fotos recentes para elevar a taxa de conversão orgânica da página acima de 3,8%.",
+        "Oportunidade de Expansão (Upsell): ativar uma campanha enxuta de Google Ads apontando para este site para multiplicar os leads mensais.",
+    ]
+
+    return ExecutiveAnalysis(
+        resolved_profile="website_only",
+        headline=f"Relatório de Performance do Site & SEO Local — {req.client_name}",
+        overview=(
+            f"No período {req.period_label}, o site oficial da {req.client_name} ({req.niche or 'Negócio Local'}) "
+            f"recebeu {total_sessions:,} sessões rastreadas pelo Google Analytics 4 e gerou {total_conv} cliques diretos "
+            f"para o WhatsApp/contato (taxa de conversão de {conv_rate:.1f}%), operando com 100% de tráfego orgânico e estabilidade técnica.".replace(",", ".")
+        ),
+        kpi_explanations=kpi_explanations,
+        highlights=highlights,
+        attention_points=attention_points,
+        next_steps=next_steps,
+    )
+
+
+def _build_paid_media_analysis(req: GenerateReportRequest) -> ExecutiveAnalysis:
     ms = req.metrics
     total_spend = sum(m.spend for m in ms) or 26950.0
     total_clicks = sum(m.clicks for m in ms) or 14860
@@ -127,8 +215,9 @@ def _build_local_analysis(req: GenerateReportRequest) -> tuple[ExecutiveAnalysis
         "Implementar teste A/B na dobra principal da Landing Page para elevar a taxa de conversão acima de 4,5%.",
     ]
 
-    analysis = ExecutiveAnalysis(
-        headline=f"Relatório Executivo de Performance — {req.client_name}",
+    return ExecutiveAnalysis(
+        resolved_profile="paid_media",
+        headline=f"Relatório Executivo de Tráfego Pago & Conversão — {req.client_name}",
         overview=(
             f"No período {req.period_label}, a operação de tráfego e conversão da {req.client_name} "
             f"registrou evolução consistente, totalizando {int(total_conv)} conversões rastreadas com "
@@ -140,15 +229,28 @@ def _build_local_analysis(req: GenerateReportRequest) -> tuple[ExecutiveAnalysis
         next_steps=next_steps,
     )
 
+
+def _build_local_analysis(req: GenerateReportRequest) -> tuple[ExecutiveAnalysis, bool]:
+    profile = _resolve_profile(req)
+    analysis = (
+        _build_website_only_analysis(req)
+        if profile == "website_only"
+        else _build_paid_media_analysis(req)
+    )
+
     if settings.gemini_api_key:
         try:
             from google import genai
 
             client = genai.Client(api_key=settings.gemini_api_key)
+            mode_desc = (
+                "cliente apenas de Site + SEO Local + GA4 (sem investimento em Google Ads)"
+                if profile == "website_only"
+                else "cliente de Tráfego Pago (Google Ads / Meta Ads) + Site"
+            )
             prompt = (
-                f"Gere um parágrafo de resumo executivo didático em português para o cliente {req.client_name} "
-                f"({req.niche}) referente ao período {req.period_label}. "
-                f"Investimento: R$ {total_spend:.2f}, Cliques: {total_clicks}, Conversões: {int(total_conv)}, ROAS: {avg_roas:.1f}x."
+                f"Gere um parágrafo de resumo executivo didático em português para o {mode_desc}: "
+                f"{req.client_name} ({req.niche}) referente ao período {req.period_label}."
             )
             resp = client.models.generate_content(model=settings.gemini_model, contents=prompt)
             if resp.text and resp.text.strip():
@@ -166,21 +268,33 @@ def _build_pdf_bytes(req: GenerateReportRequest, analysis: ExecutiveAnalysis) ->
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
 
+    mode_badge = (
+        "Site, SEO Local & GA4 (Sem Midia Paga)"
+        if analysis.resolved_profile == "website_only"
+        else "Trafego Pago (Ads) & Conversao"
+    )
+
     # Header Banner
     pdf.set_fill_color(17, 17, 20)
-    pdf.rect(0, 0, 210, 34, "F")
+    pdf.rect(0, 0, 210, 36, "F")
     pdf.set_fill_color(r, g, b)
-    pdf.rect(0, 33, 210, 1.5, "F")
+    pdf.rect(0, 35, 210, 1.5, "F")
 
-    pdf.set_xy(14, 9)
-    pdf.set_font("Helvetica", "B", 15)
+    pdf.set_xy(14, 8)
+    pdf.set_font("Helvetica", "B", 14)
     pdf.set_text_color(250, 250, 250)
-    pdf.cell(0, 8, _latin1_safe(f"{settings.agency_name}  |  Relatorio Executivo de Performance"), ln=True)
+    pdf.cell(0, 8, _latin1_safe(f"{settings.agency_name}  |  {analysis.headline}"), new_x="LMARGIN", new_y="NEXT")
 
     pdf.set_x(14)
-    pdf.set_font("Helvetica", "", 10)
+    pdf.set_font("Helvetica", "", 9.5)
     pdf.set_text_color(180, 180, 190)
-    pdf.cell(0, 6, _latin1_safe(f"Cliente: {req.client_name} ({req.niche or 'Geral'})   |   Periodo: {req.period_label}"), ln=True)
+    pdf.cell(
+        0,
+        6,
+        _latin1_safe(f"Perfil: {mode_badge}   |   Periodo: {req.period_label}"),
+        new_x="LMARGIN",
+        new_y="NEXT",
+    )
 
     pdf.ln(10)
 

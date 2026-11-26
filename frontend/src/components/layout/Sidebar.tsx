@@ -219,7 +219,7 @@ export function Sidebar({
         >
           <span className="inline-flex items-center gap-1.5 text-zinc-300 font-medium">
             <KeyRound className="h-3.5 w-3.5 text-blue-400" />
-            Conexões &amp; Setup
+            Conexões &amp; .env
           </span>
           <span className="inline-flex items-center gap-1.5 font-mono text-[10px] text-zinc-400">
             <span

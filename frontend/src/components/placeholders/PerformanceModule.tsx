@@ -1,4 +1,4 @@
-import { Plus, UploadCloud } from 'lucide-react'
+import { Plus, TrendingUp, UploadCloud } from 'lucide-react'
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   Area,
@@ -6,6 +6,8 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -55,6 +57,17 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
         ? snapshots.reduce((sum, s) => sum + s.roas, 0) / snapshots.length
         : 0
 
+    const last = snapshots[snapshots.length - 1]
+    const prev = snapshots[snapshots.length - 2]
+    const convDeltaPct =
+      last && prev && prev.conversions > 0
+        ? ((last.conversions - prev.conversions) / prev.conversions) * 100
+        : 0
+    const cpcDeltaPct =
+      last && prev && prev.cpc > 0
+        ? ((last.cpc - prev.cpc) / prev.cpc) * 100
+        : 0
+
     return {
       totalSpend,
       totalClicks,
@@ -62,6 +75,8 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       totalSessions,
       avgCpc,
       avgRoas,
+      convDeltaPct,
+      cpcDeltaPct,
     }
   }, [snapshots])
 
@@ -276,13 +291,30 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
           </p>
         </div>
         <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
-          <span className="text-[11px] text-zinc-400">Conversões (Leads)</span>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] text-zinc-400">Conversões (Leads)</span>
+            {totals.convDeltaPct !== 0 && (
+              <span className="inline-flex items-center gap-0.5 rounded bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-400">
+                <TrendingUp className="h-2.5 w-2.5" />
+                {totals.convDeltaPct > 0 ? '+' : ''}
+                {totals.convDeltaPct.toFixed(0)}%
+              </span>
+            )}
+          </div>
           <p className="mt-1.5 font-mono text-lg font-semibold text-emerald-400 tabular-nums">
             {totals.totalConversions.toLocaleString('pt-BR')}
           </p>
         </div>
         <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
-          <span className="text-[11px] text-zinc-400">CPC Médio</span>
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] text-zinc-400">CPC Médio</span>
+            {totals.cpcDeltaPct !== 0 && (
+              <span className="rounded bg-blue-500/10 px-1.5 py-0.5 font-mono text-[10px] text-blue-300">
+                {totals.cpcDeltaPct > 0 ? '+' : ''}
+                {totals.cpcDeltaPct.toFixed(0)}%
+              </span>
+            )}
+          </div>
           <p className="mt-1.5 font-mono text-lg font-semibold text-zinc-50 tabular-nums">
             {formatBRLDetailed(totals.avgCpc)}
           </p>
@@ -405,6 +437,54 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
               </BarChart>
             </ResponsiveContainer>
           </div>
+        </div>
+      </div>
+
+      {/* Chart 3: Eficiência CPC vs ROAS */}
+      <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold text-zinc-100">
+              Eficiência da Operação: CPC Médio (R$) vs. Retorno ROAS (x)
+            </h3>
+            <p className="text-xs text-zinc-500">
+              Quanto menor o CPC e maior o ROAS, maior a lucratividade do cliente
+            </p>
+          </div>
+        </div>
+
+        <div className="h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={snapshots}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+              <XAxis dataKey="period_label" stroke="#71717a" fontSize={11} />
+              <YAxis stroke="#71717a" fontSize={11} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: '#18181b',
+                  borderColor: '#27272a',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                }}
+              />
+              <Line
+                type="monotone"
+                dataKey="roas"
+                name="ROAS (x)"
+                stroke="#10b981"
+                strokeWidth={2.5}
+                dot={{ r: 4 }}
+              />
+              <Line
+                type="monotone"
+                dataKey="cpc"
+                name="CPC Médio (R$)"
+                stroke="#f59e0b"
+                strokeWidth={2}
+                dot={{ r: 3 }}
+              />
+            </LineChart>
+          </ResponsiveContainer>
         </div>
       </div>
 

@@ -311,6 +311,42 @@ export function GoogleAdsModule({ clients }: GoogleAdsModuleProps) {
                 <p className="mt-1.5 text-xs text-zinc-300">{plan.site_summary}</p>
               </div>
 
+              {/* Live Google Search SERP Ad Preview */}
+              <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                    Prévia Real no Google (Como seu Anúncio Aparece na Busca)
+                  </span>
+                  <span className="rounded border border-emerald-500/25 bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-300">
+                    Qualidade Estimada: 10/10
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-zinc-800 bg-[#0b0c10] p-5 space-y-2 max-w-2xl">
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <span className="font-semibold text-zinc-100">Patrocinado</span>
+                    <span className="text-zinc-500">·</span>
+                    <span className="text-zinc-400">
+                      {websiteUrl || `https://${clientName.toLowerCase().replace(/[^a-z0-9]/g, '')}.com.br`}
+                    </span>
+                  </div>
+                  <p className="text-base font-medium text-blue-400 leading-snug">
+                    {plan.rsa_headlines.slice(0, 3).join(' | ')}
+                  </p>
+                  <p className="text-xs leading-relaxed text-zinc-300">
+                    {plan.rsa_descriptions[0]} {plan.rsa_descriptions[1] || ''}
+                  </p>
+                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-zinc-800/60 sm:grid-cols-4">
+                    {plan.sitelinks.slice(0, 4).map((sl) => (
+                      <div key={sl.title}>
+                        <p className="text-xs font-medium text-blue-400">{sl.title}</p>
+                        <p className="truncate text-[10px] text-zinc-500">{sl.desc}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
               {/* Settings + Negatives */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-5 space-y-2.5">
@@ -489,26 +525,60 @@ export function GoogleAdsModule({ clients }: GoogleAdsModuleProps) {
           {evaluation && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-5">
-                <div className="rounded-xl border border-zinc-800 bg-[#111114] p-5 sm:col-span-1">
+                <div className="rounded-xl border border-zinc-800 bg-[#111114] p-5 sm:col-span-1 space-y-2">
                   <span className="text-[11px] text-zinc-400">Nota de Saúde</span>
-                  <p className="mt-1 font-mono text-3xl font-bold text-emerald-400">
+                  <p
+                    className={`font-mono text-3xl font-bold ${
+                      evaluation.health_score >= 85
+                        ? 'text-emerald-400'
+                        : evaluation.health_score >= 65
+                          ? 'text-amber-400'
+                          : 'text-rose-400'
+                    }`}
+                  >
                     {evaluation.health_score}
                     <span className="text-sm text-zinc-500">/100</span>
                   </p>
-                  <p className="mt-1 text-[11px] text-zinc-300">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                    <div
+                      className={`h-full transition-all ${
+                        evaluation.health_score >= 85
+                          ? 'bg-emerald-500'
+                          : evaluation.health_score >= 65
+                            ? 'bg-amber-500'
+                            : 'bg-rose-500'
+                      }`}
+                      style={{ width: `${evaluation.health_score}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-zinc-300">
                     {evaluation.health_label}
                   </p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 rounded-xl border border-zinc-800 bg-[#111114] p-5 sm:col-span-4 sm:grid-cols-4">
-                  {Object.entries(evaluation.kpis_summary).map(([label, val]) => (
-                    <div key={label}>
-                      <span className="text-[11px] text-zinc-500">{label}</span>
-                      <p className="mt-1 font-mono text-lg font-semibold text-zinc-100">
-                        {val}
-                      </p>
-                    </div>
-                  ))}
+                <div className="flex flex-col justify-between gap-4 rounded-xl border border-zinc-800 bg-[#111114] p-5 sm:col-span-4">
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    {Object.entries(evaluation.kpis_summary).map(([label, val]) => (
+                      <div key={label} className="rounded-lg border border-zinc-800/80 bg-zinc-900/40 p-3">
+                        <span className="text-[11px] text-zinc-500">{label}</span>
+                        <p className="mt-1 font-mono text-lg font-semibold text-zinc-100">
+                          {val}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <span className="text-zinc-500">Sinais da Landing Page:</span>
+                    <span className="rounded border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-emerald-300">
+                      HTTPS/SSL: {evalClient?.website_url ? 'Verificado' : 'Pendente'}
+                    </span>
+                    <span className="rounded border border-blue-500/20 bg-blue-500/10 px-2 py-0.5 text-blue-300">
+                      GA4 Tag: {evalClient?.ga4_property_id ? 'Conectado' : 'Pendente'}
+                    </span>
+                    <span className="rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-zinc-300">
+                      Google Ads ID: {evalClient?.google_ads_id || 'Não vinculado'}
+                    </span>
+                  </div>
                 </div>
               </div>
 

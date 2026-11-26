@@ -29,6 +29,7 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
   )
   const [type, setType] = useState<CreativeType>('image')
   const [format, setFormat] = useState<CreativeFormat>('feed')
+  const [template, setTemplate] = useState<'minimal' | 'gradient' | 'split'>('minimal')
   const [objective, setObjective] = useState('Captação de Leads no WhatsApp')
   const [customTopic, setCustomTopic] = useState('')
   const [currentCreative, setCurrentCreative] = useState<CreativeItem | null>(
@@ -77,31 +78,46 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
     const primary = selectedClient.brand_colors.primary || '#3b82f6'
     const secondary = selectedClient.brand_colors.secondary || '#0f172a'
 
-    // Background escuro elegante com brilho radial na cor do Brand Kit
-    ctx.fillStyle = secondary
-    ctx.fillRect(0, 0, width, height)
+    if (template === 'gradient') {
+      const linear = ctx.createLinearGradient(0, 0, width, height)
+      linear.addColorStop(0, primary)
+      linear.addColorStop(1, '#09090b')
+      ctx.fillStyle = linear
+      ctx.fillRect(0, 0, width, height)
+    } else if (template === 'split') {
+      ctx.fillStyle = '#09090b'
+      ctx.fillRect(0, 0, width, height)
+      ctx.fillStyle = primary
+      ctx.fillRect(0, 0, width, intHeight(height, 0.18))
+      ctx.fillStyle = 'rgba(255,255,255,0.03)'
+      ctx.fillRect(60, intHeight(height, 0.24), width - 120, intHeight(height, 0.62))
+    } else {
+      ctx.fillStyle = secondary
+      ctx.fillRect(0, 0, width, height)
+      const grad = ctx.createRadialGradient(
+        width * 0.82,
+        height * 0.18,
+        40,
+        width * 0.82,
+        height * 0.18,
+        width * 0.75,
+      )
+      grad.addColorStop(0, `${primary}66`)
+      grad.addColorStop(1, 'rgba(9, 9, 11, 0)')
+      ctx.fillStyle = grad
+      ctx.fillRect(0, 0, width, height)
+      ctx.fillStyle = primary
+      ctx.fillRect(0, 0, width, 16)
+    }
 
-    const grad = ctx.createRadialGradient(
-      width * 0.82,
-      height * 0.18,
-      40,
-      width * 0.82,
-      height * 0.18,
-      width * 0.75,
-    )
-    grad.addColorStop(0, `${primary}66`)
-    grad.addColorStop(1, 'rgba(9, 9, 11, 0)')
-    ctx.fillStyle = grad
-    ctx.fillRect(0, 0, width, height)
-
-    // Barra superior de identidade
-    ctx.fillStyle = primary
-    ctx.fillRect(0, 0, width, 16)
+    function intHeight(h: number, ratio: number) {
+      return Math.round(h * ratio)
+    }
 
     // Pill do Nicho
-    ctx.fillStyle = 'rgba(255,255,255,0.08)'
+    ctx.fillStyle = 'rgba(255,255,255,0.1)'
     ctx.beginPath()
-    ctx.roundRect(80, 96, 460, 56, 28)
+    ctx.roundRect(80, 96, 520, 56, 28)
     ctx.fill()
 
     ctx.fillStyle = '#f4f4f5'
@@ -109,7 +125,7 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
     ctx.fillText(
       `${selectedClient.name.toUpperCase()}  •  ${(selectedClient.niche || 'ESPECIALISTA').toUpperCase()}`.slice(
         0,
-        38,
+        42,
       ),
       108,
       132,
@@ -120,7 +136,7 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
     ctx.font = 'bold 68px Inter, sans-serif'
     const words = currentCreative.headline.split(' ')
     let line = ''
-    let y = format === 'stories_reels' ? 520 : 340
+    let y = format === 'stories_reels' ? 540 : 350
     const maxWidth = width - 160
     for (let i = 0; i < words.length; i++) {
       const testLine = line + words[i] + ' '
@@ -136,7 +152,7 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
 
     // Subheadline
     y += 80
-    ctx.fillStyle = '#d4d4d8'
+    ctx.fillStyle = '#e4e4e7'
     ctx.font = '400 34px Inter, sans-serif'
     const subWords = currentCreative.subheadline.split(' ')
     let subLine = ''
@@ -152,17 +168,17 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
     }
     ctx.fillText(subLine.trim(), 80, y)
 
-    // Botão CTA na cor primária do cliente
+    // Botão CTA
     const ctaY = height - 210
-    ctx.fillStyle = primary
+    ctx.fillStyle = template === 'gradient' ? '#09090b' : primary
     ctx.beginPath()
-    ctx.roundRect(80, ctaY, 540, 96, 20)
+    ctx.roundRect(80, ctaY, 560, 96, 20)
     ctx.fill()
 
     ctx.fillStyle = '#ffffff'
     ctx.font = 'bold 32px Inter, sans-serif'
-    ctx.fillText(currentCreative.cta_text.slice(0, 32), 124, ctaY + 59)
-  }, [selectedClient, currentCreative, format])
+    ctx.fillText(currentCreative.cta_text.slice(0, 34), 124, ctaY + 59)
+  }, [selectedClient, currentCreative, format, template])
 
   const handleGenerate = async () => {
     if (!selectedClient) return
@@ -368,6 +384,59 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
                   className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600"
                 />
               </div>
+            </div>
+
+            <div className="space-y-2 border-t border-zinc-800/80 pt-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-zinc-300">
+                  Estilo Visual da Arte
+                </span>
+                <div className="flex gap-1">
+                  {(
+                    [
+                      ['minimal', 'Minimal Dark'],
+                      ['gradient', 'Gradiente Marca'],
+                      ['split', 'Editorial Split'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setTemplate(id)}
+                      className={`rounded-md border px-2.5 py-1 text-[11px] font-medium ${
+                        template === id
+                          ? 'border-blue-500/40 bg-blue-500/15 text-blue-300'
+                          : 'border-zinc-800 bg-zinc-900 text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {currentCreative && (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={currentCreative.headline}
+                    onChange={(e) =>
+                      setCurrentCreative({ ...currentCreative, headline: e.target.value })
+                    }
+                    placeholder="Título principal da arte"
+                    className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100"
+                  />
+                  <input
+                    type="text"
+                    value={currentCreative.cta_text}
+                    onChange={(e) =>
+                      setCurrentCreative({ ...currentCreative, cta_text: e.target.value })
+                    }
+                    placeholder="Texto do botão CTA"
+                    className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-between pt-1">

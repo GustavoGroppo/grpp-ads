@@ -294,17 +294,56 @@ export function GbpAuditorTab({ clients }: GbpAuditorTabProps) {
           </div>
         </div>
 
-        {/* Right: Real Scannable 5-Star Review QR Code Card */}
-        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-6 flex flex-col items-center justify-between space-y-5 lg:col-span-5">
-          <div className="text-center space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300">
-              <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-              Cartão de Avaliação 5 Estrelas (QR Real)
+        {/* Right: Visual Google Maps Preview + Real 5-Star QR Code Card */}
+        <div className="space-y-5 lg:col-span-5">
+          {/* Live Google Search / Maps Card Preview */}
+          <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-5 space-y-3">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+              Prévia no Google Maps / Busca Local
+            </span>
+            <div className="rounded-lg border border-zinc-800 bg-[#0b0c10] p-4 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-sm font-semibold text-zinc-100">
+                    {businessName || 'Sua Empresa'}
+                  </p>
+                  <div className="mt-0.5 flex items-center gap-1.5 text-xs">
+                    <span className="font-mono font-semibold text-amber-400">4.9</span>
+                    <span className="text-amber-400">★★★★★</span>
+                    <span className="text-zinc-500">(48 avaliações)</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-zinc-400">
+                    {niche || 'Serviços'} · {city}
+                  </p>
+                </div>
+                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
+                  Aberto agora
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 pt-2">
+                <span className="rounded-md border border-zinc-800 bg-zinc-900 py-1.5 text-center text-[11px] text-blue-400">
+                  Website (UTM)
+                </span>
+                <span className="rounded-md border border-zinc-800 bg-zinc-900 py-1.5 text-center text-[11px] text-zinc-300">
+                  Rotas Maps
+                </span>
+                <span className="rounded-md border border-zinc-800 bg-zinc-900 py-1.5 text-center text-[11px] text-zinc-300">
+                  Ligar / WhatsApp
+                </span>
+              </div>
             </div>
-            <p className="text-xs text-zinc-400">
-              Baixe o QR Code para o cliente imprimir no balcão ou enviar o link no pós-atendimento.
-            </p>
           </div>
+
+          <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-6 flex flex-col items-center justify-between space-y-4">
+            <div className="text-center space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+                <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                Cartão de Avaliação 5 Estrelas (QR Real)
+              </div>
+              <p className="text-xs text-zinc-400">
+                Baixe o QR Code para o cliente imprimir no balcão ou enviar após o atendimento.
+              </p>
+            </div>
 
           <div className="rounded-2xl border border-zinc-700 bg-white p-5 text-center shadow-2xl">
             <p className="text-xs font-bold uppercase tracking-wide text-zinc-900">
@@ -347,6 +386,7 @@ export function GbpAuditorTab({ clients }: GbpAuditorTabProps) {
             <p className="truncate text-center font-mono text-[10px] text-zinc-500">
               {reviewUrl}
             </p>
+          </div>
           </div>
         </div>
       </div>

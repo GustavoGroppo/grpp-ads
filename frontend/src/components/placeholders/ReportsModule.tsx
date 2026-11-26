@@ -12,6 +12,15 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { formatBRL, formatBRLDetailed, getInitials } from '../../lib/formatters'
 import { metricsService } from '../../services/metricsService'
 import {
@@ -345,6 +354,51 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
                 {analysis.overview}
               </div>
             </section>
+
+            {/* Visual Evolution Chart Embedded in Report */}
+            {metrics.length > 0 && (
+              <section className="rounded-xl border border-zinc-800/90 bg-zinc-900/30 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                    {effectiveProfile === 'website_only'
+                      ? 'Evolução Visual: Visitas no Site (GA4) & Contatos no WhatsApp'
+                      : 'Evolução Visual: Cliques nos Anúncios vs. Conversões (Leads)'}
+                  </span>
+                  <span className="font-mono text-[11px] text-zinc-500">
+                    {metrics.length} meses
+                  </span>
+                </div>
+                <div className="h-48 w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={metrics}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+                      <XAxis dataKey="period_label" stroke="#71717a" fontSize={11} />
+                      <YAxis stroke="#71717a" fontSize={11} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#18181b',
+                          borderColor: '#27272a',
+                          borderRadius: '8px',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Bar
+                        dataKey={effectiveProfile === 'website_only' ? 'sessions' : 'clicks'}
+                        name={effectiveProfile === 'website_only' ? 'Visitas GA4' : 'Cliques Ads'}
+                        fill={brandColor}
+                        radius={[4, 4, 0, 0]}
+                      />
+                      <Bar
+                        dataKey="conversions"
+                        name="Contatos / Leads"
+                        fill="#10b981"
+                        radius={[4, 4, 0, 0]}
+                      />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </section>
+            )}
 
             {/* Section 2: Didactic KPI Cards */}
             <section className="space-y-3">

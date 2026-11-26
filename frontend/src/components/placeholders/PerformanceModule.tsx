@@ -31,7 +31,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
   const [clicks, setClicks] = useState(3320)
   const [conversions, setConversions] = useState(145)
   const [sessions, setSessions] = useState(4510)
-  const [roas, setRoas] = useState(7.1)
+  const roas = 7.1
   const [feedback, setFeedback] = useState('')
 
   const selectedClient = useMemo(

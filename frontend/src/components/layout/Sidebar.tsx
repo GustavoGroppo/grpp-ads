@@ -1,6 +1,7 @@
 import {
   BarChart3,
   Calculator,
+  Download,
   FileText,
   Kanban,
   LayoutDashboard,
@@ -9,9 +10,14 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { isSupabaseConfigured } from '../../lib/supabase'
 import type { ModuleId } from '../../types/agency'
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
+}
 
 interface SidebarProps {
   activeModule: ModuleId
@@ -35,6 +41,26 @@ export function Sidebar({
   prospectsCount,
 }: SidebarProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [installPrompt, setInstallPrompt] =
+    useState<BeforeInstallPromptEvent | null>(null)
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      e.preventDefault()
+      setInstallPrompt(e as BeforeInstallPromptEvent)
+    }
+    window.addEventListener('beforeinstallprompt', handler)
+    return () => window.removeEventListener('beforeinstallprompt', handler)
+  }, [])
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return
+    await installPrompt.prompt()
+    const choice = await installPrompt.userChoice
+    if (choice.outcome === 'accepted') {
+      setInstallPrompt(null)
+    }
+  }
 
   const navItems: NavItem[] = [
     {
@@ -169,7 +195,18 @@ export function Sidebar({
         </nav>
       </div>
 
-      <div className="border-t border-zinc-800/80 pt-4 px-2.5">
+      <div className="space-y-2.5 border-t border-zinc-800/80 pt-4 px-2.5">
+        {installPrompt && (
+          <button
+            type="button"
+            onClick={handleInstallApp}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-blue-500/30 bg-blue-500/10 px-3 py-2 text-xs font-medium text-blue-300 hover:bg-blue-500/20"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Instalar Aplicativo
+          </button>
+        )}
+
         <div className="flex items-center justify-between text-xs">
           <span className="text-zinc-500">Armazenamento</span>
           <span className="inline-flex items-center gap-1.5 font-medium text-zinc-300">

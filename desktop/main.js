@@ -1,0 +1,157 @@
+const { app, BrowserWindow, shell } = require('electron')
+const { spawn } = require('node:child_process')
+const fs = require('node:fs')
+const http = require('node:http')
+const path = require('node:path')
+
+const BACKEND_PORT = 8000
+const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`
+
+let mainWindow = null
+let backendProcess = null
+
+function resolveBackendDir() {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'backend')
+  }
+  return path.resolve(__dirname, '..', 'backend')
+}
+
+function resolveFrontendDistIndex() {
+  if (app.isPackaged) {
+    return path.join(process.resourcesPath, 'frontend', 'dist', 'index.html')
+  }
+  return path.resolve(__dirname, '..', 'frontend', 'dist', 'index.html')
+}
+
+function resolvePythonExecutable(backendDir) {
+  const candidates =
+    process.platform === 'win32'
+      ? [path.join(backendDir, '.venv', 'Scripts', 'python.exe'), 'python']
+      : [path.join(backendDir, '.venv', 'bin', 'python'), 'python3', 'python']
+
+  for (const candidate of candidates) {
+    if (!candidate.includes(path.sep) || fs.existsSync(candidate)) {
+      return candidate
+    }
+  }
+  return process.platform === 'win32' ? 'python' : 'python3'
+}
+
+function checkHealth() {
+  return new Promise((resolve) => {
+    const req = http.get(`${BACKEND_URL}/health`, (res) => {
+      resolve(res.statusCode === 200)
+    })
+    req.on('error', () => resolve(false))
+    req.setTimeout(800, () => {
+      req.destroy()
+      resolve(false)
+    })
+  })
+}
+
+async function waitForBackend(timeoutMs = 9000) {
+  const started = Date.now()
+  while (Date.now() - started < timeoutMs) {
+    if (await checkHealth()) return true
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  return false
+}
+
+function startBackend() {
+  const backendDir = resolveBackendDir()
+  const pythonExec = resolvePythonExecutable(backendDir)
+
+  try {
+    backendProcess = spawn(
+      pythonExec,
+      ['-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', String(BACKEND_PORT)],
+      {
+        cwd: backendDir,
+        windowsHide: true,
+        stdio: 'ignore',
+      },
+    )
+    backendProcess.on('error', () => {
+      backendProcess = null
+    })
+  } catch {
+    backendProcess = null
+  }
+}
+
+function stopBackend() {
+  if (backendProcess && !backendProcess.killed) {
+    try {
+      backendProcess.kill()
+    } catch {
+      // Ignore cleanup errors
+    }
+    backendProcess = null
+  }
+}
+
+async function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1380,
+    height: 860,
+    minWidth: 1024,
+    minHeight: 700,
+    title: 'Agency OS',
+    backgroundColor: '#09090b',
+    autoHideMenuBar: true,
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  })
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    shell.openExternal(url)
+    return { action: 'deny' }
+  })
+
+  await mainWindow.loadFile(path.join(__dirname, 'splash.html'))
+
+  const alreadyUp = await checkHealth()
+  if (!alreadyUp) {
+    startBackend()
+  }
+
+  const backendReady = alreadyUp || (await waitForBackend(9000))
+  if (backendReady) {
+    await mainWindow.loadURL(BACKEND_URL)
+  } else {
+    const distIndex = resolveFrontendDistIndex()
+    if (fs.existsSync(distIndex)) {
+      await mainWindow.loadFile(distIndex)
+    } else {
+      await mainWindow.loadURL('http://localhost:5173')
+    }
+  }
+}
+
+app.whenReady().then(() => {
+  void createWindow()
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) {
+      void createWindow()
+    }
+  })
+})
+
+app.on('window-all-closed', () => {
+  stopBackend()
+  if (process.platform !== 'darwin') {
+    app.quit()
+  }
+})
+
+app.on('will-quit', () => {
+  stopBackend()
+})

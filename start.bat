@@ -1,20 +1,21 @@
 @echo off
-title Agency OS - Frontend & Backend
+title Agency OS - Aplicativo Desktop
 echo ============================================
-echo   Agency OS - Iniciando ambiente local...
+echo   Agency OS - Iniciando Aplicativo...
 echo ============================================
 
 cd /d "%~dp0"
 
-if not exist "frontend\node_modules" (
-  echo [1/3] Instalando dependencias do Frontend...
+if not exist "frontend\dist\index.html" (
+  echo [1/4] Gerando build do Frontend...
   cd frontend
-  call npm install
+  if not exist "node_modules" call npm install
+  call npm run build
   cd ..
 )
 
 if not exist "backend\.venv" (
-  echo [2/3] Criando ambiente Python e instalando dependencias...
+  echo [2/4] Preparando motor Python...
   cd backend
   python -m venv .venv
   call .venv\Scripts\activate.bat
@@ -22,10 +23,13 @@ if not exist "backend\.venv" (
   cd ..
 )
 
-echo [3/3] Subindo Backend (porta 8000) e Frontend (porta 5173)...
-start "Agency OS Backend (FastAPI)" cmd /k "cd /d "%~dp0backend" && call .venv\Scripts\activate.bat && uvicorn app.main:app --reload --port 8000"
-start "Agency OS Frontend (Vite)" cmd /k "cd /d "%~dp0frontend" && npm run dev"
+if not exist "desktop\node_modules" (
+  echo [3/4] Instalando Electron Desktop...
+  cd desktop
+  call npm install
+  cd ..
+)
 
-echo.
-echo Pronto! Verifique a janela "Agency OS Frontend" e abra o link exibido no seu navegador.
-pause
+echo [4/4] Abrindo janela do Agency OS...
+cd desktop
+call npm start

@@ -4,25 +4,25 @@ set -e
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 echo "============================================"
-echo "  Agency OS - Iniciando ambiente local..."
+echo "  Agency OS - Iniciando Aplicativo..."
 echo "============================================"
 
-if [ ! -d "$ROOT_DIR/frontend/node_modules" ]; then
-  echo "[1/3] Instalando dependencias do Frontend..."
-  (cd "$ROOT_DIR/frontend" && npm install)
+if [ ! -f "$ROOT_DIR/frontend/dist/index.html" ]; then
+  echo "[1/4] Gerando build do Frontend..."
+  (cd "$ROOT_DIR/frontend" && ([ -d node_modules ] || npm install) && npm run build)
 fi
 
 if [ ! -d "$ROOT_DIR/backend/.venv" ]; then
-  echo "[2/3] Criando ambiente Python e instalando dependencias..."
+  echo "[2/4] Preparando motor Python..."
   python3 -m venv "$ROOT_DIR/backend/.venv"
   "$ROOT_DIR/backend/.venv/bin/pip" install -r "$ROOT_DIR/backend/requirements.txt"
 fi
 
-echo "[3/3] Subindo Backend FastAPI (8000) e Frontend Vite (5173)..."
-(cd "$ROOT_DIR/backend" && .venv/bin/uvicorn app.main:app --reload --port 8000) &
-BACKEND_PID=$!
+if [ ! -d "$ROOT_DIR/desktop/node_modules" ]; then
+  echo "[3/4] Instalando Electron Desktop..."
+  (cd "$ROOT_DIR/desktop" && npm install)
+fi
 
-trap "kill $BACKEND_PID 2>/dev/null || true" EXIT
-
-cd "$ROOT_DIR/frontend"
-npm run dev
+echo "[4/4] Abrindo aplicativo Agency OS..."
+cd "$ROOT_DIR/desktop"
+npm start

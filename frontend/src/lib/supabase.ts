@@ -18,4 +18,4 @@ export const STORAGE_BUCKET =
   (import.meta.env.VITE_SUPABASE_STORAGE_BUCKET as string | undefined)?.trim() || 'agency-assets'
 
 export const API_BASE_URL =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() || 'http://localhost:8000'
+  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() ?? ''

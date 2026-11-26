@@ -51,6 +51,21 @@ export interface Prospect {
 
 export type ProspectInput = Omit<Prospect, 'id' | 'created_at' | 'converted_client_id'>
 
+export interface SiteAuditReport {
+  has_website: boolean
+  is_https: boolean
+  reachable: boolean
+  page_title: string
+  meta_description: string
+  has_whatsapp_cta: boolean
+  has_google_tag: boolean
+  has_meta_pixel: boolean
+  detected_colors: BrandColors
+  opportunity_score: number
+  issues: string[]
+  pitch_hooks: string[]
+}
+
 export interface PlaceCandidate {
   company_name: string
   niche: string
@@ -60,12 +75,20 @@ export interface PlaceCandidate {
   google_rating: number | null
   reviews_count: number
   opportunities: string[]
+  audit?: SiteAuditReport
 }
 
 export interface PlacesSearchResult {
   is_mock: boolean
   query: string
   results: PlaceCandidate[]
+}
+
+export interface SiteShowcaseResult {
+  company_name: string
+  primary_color: string
+  proposal_text: string
+  showcase_html: string
 }
 
 export interface PitchResult {

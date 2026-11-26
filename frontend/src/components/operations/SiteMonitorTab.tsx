@@ -165,19 +165,72 @@ export function SiteMonitorTab({ clients }: SiteMonitorTabProps) {
                     </td>
 
                     <td className="px-4 py-3.5 font-mono text-zinc-300">
-                      {item.response_time_ms !== null
-                        ? `${item.response_time_ms} ms`
-                        : '—'}
+                      {item.response_time_ms !== null ? (
+                        <div className="w-24 space-y-1">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span
+                              className={
+                                item.response_time_ms < 600
+                                  ? 'text-emerald-400'
+                                  : item.response_time_ms < 1500
+                                    ? 'text-amber-400'
+                                    : 'text-rose-400'
+                              }
+                            >
+                              {item.response_time_ms} ms
+                            </span>
+                          </div>
+                          <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-800">
+                            <div
+                              style={{
+                                width: `${Math.min(100, Math.max(8, Math.round((item.response_time_ms / 2000) * 100)))}%`,
+                              }}
+                              className={`h-full rounded-full ${
+                                item.response_time_ms < 600
+                                  ? 'bg-emerald-500'
+                                  : item.response_time_ms < 1500
+                                    ? 'bg-amber-500'
+                                    : 'bg-rose-500'
+                              }`}
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-zinc-500">—</span>
+                      )}
                     </td>
 
                     <td className="px-4 py-3.5 font-mono">
                       {item.is_https ? (
-                        <span className="inline-flex items-center gap-1 text-emerald-400">
-                          <ShieldCheck className="h-3.5 w-3.5" />
-                          {item.ssl_days_remaining !== null
-                            ? `${item.ssl_days_remaining}d`
-                            : 'HTTPS'}
-                        </span>
+                        <div className="w-24 space-y-1">
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] ${
+                              item.ssl_days_remaining !== null &&
+                              item.ssl_days_remaining < 30
+                                ? 'text-amber-400'
+                                : 'text-emerald-400'
+                            }`}
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" />
+                            {item.ssl_days_remaining !== null
+                              ? `${item.ssl_days_remaining}d`
+                              : 'HTTPS'}
+                          </span>
+                          {item.ssl_days_remaining !== null && (
+                            <div className="h-1 w-full overflow-hidden rounded-full bg-zinc-800">
+                              <div
+                                style={{
+                                  width: `${Math.min(100, Math.max(8, Math.round((item.ssl_days_remaining / 365) * 100)))}%`,
+                                }}
+                                className={`h-full rounded-full ${
+                                  item.ssl_days_remaining < 30
+                                    ? 'bg-amber-500'
+                                    : 'bg-emerald-500'
+                                }`}
+                              />
+                            </div>
+                          )}
+                        </div>
                       ) : (
                         <span className="text-zinc-500">—</span>
                       )}

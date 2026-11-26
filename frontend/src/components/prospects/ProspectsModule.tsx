@@ -216,6 +216,83 @@ export function ProspectsModule({
       ) : (
         <>
 
+      {/* Executive Pipeline Funnel Strip */}
+      <div className="rounded-xl border border-zinc-800 bg-[#111114] p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-6">
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                Total no Funil
+              </p>
+              <p className="font-mono text-lg font-semibold text-zinc-100 tabular-nums">
+                {prospects.length}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                Em Negociação
+              </p>
+              <p className="font-mono text-lg font-semibold text-blue-400 tabular-nums">
+                {prospectsByStage.reuniao.length + prospectsByStage.proposta.length}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                Fechados
+              </p>
+              <p className="font-mono text-lg font-semibold text-emerald-400 tabular-nums">
+                {prospectsByStage.fechado.length}
+              </p>
+            </div>
+            <div>
+              <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                Taxa de Conversão
+              </p>
+              <p className="font-mono text-lg font-semibold text-zinc-100 tabular-nums">
+                {prospects.length > 0
+                  ? `${Math.round((prospectsByStage.fechado.length / prospects.length) * 100)}%`
+                  : '0%'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {PROSPECT_STAGES.map((stage) => (
+              <div
+                key={stage.id}
+                className="flex items-center gap-1.5 text-[11px] text-zinc-400"
+              >
+                <span className={`h-2 w-2 rounded-full ${stage.dotColor}`} />
+                <span>{stage.label}</span>
+                <span className="font-mono font-semibold text-zinc-200 tabular-nums">
+                  {prospectsByStage[stage.id].length}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Proportional segmented bar */}
+        <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
+          {PROSPECT_STAGES.map((stage) => {
+            const count = prospectsByStage[stage.id].length
+            const pct =
+              filteredProspects.length > 0
+                ? (count / filteredProspects.length) * 100
+                : 0
+            if (pct <= 0) return null
+            return (
+              <div
+                key={stage.id}
+                style={{ width: `${pct}%` }}
+                title={`${stage.label}: ${count}`}
+                className={`${stage.dotColor} transition-all duration-300`}
+              />
+            )
+          })}
+        </div>
+      </div>
+
       {/* Filter Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:max-w-xs">

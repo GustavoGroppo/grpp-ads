@@ -101,12 +101,16 @@ create table if not exists public.creatives (
   id uuid primary key default gen_random_uuid(),
   client_id uuid not null references public.clients(id) on delete cascade,
   type text not null check (type in ('image', 'video')),
-  format text not null check (format in ('feed', 'stories_reels')),
+  format text not null check (format in ('feed', 'portrait_4_5', 'stories_reels')),
   prompt_used text not null default '',
   asset_url text not null default '',
   status text not null default 'draft',
   created_at timestamptz not null default now()
 );
+
+alter table public.creatives drop constraint if exists creatives_format_check;
+alter table public.creatives
+  add constraint creatives_format_check check (format in ('feed', 'portrait_4_5', 'stories_reels'));
 
 create index if not exists idx_creatives_client_created
   on public.creatives (client_id, created_at desc);
@@ -119,20 +123,22 @@ values ('agency-assets', 'agency-assets', true)
 on conflict (id) do nothing;
 
 -- Políticas permissivas para uso interno single-user/admin.
--- IMPORTANTE: Caso habilite RLS nas tabelas acima ou exponha a aplicação
--- na internet, adicione políticas vinculadas a auth.uid() / Supabase Auth.
+drop policy if exists "Public read access for agency-assets" on storage.objects;
 create policy "Public read access for agency-assets"
   on storage.objects for select
   using (bucket_id = 'agency-assets');
 
+drop policy if exists "Allow upload to agency-assets" on storage.objects;
 create policy "Allow upload to agency-assets"
   on storage.objects for insert
   with check (bucket_id = 'agency-assets');
 
+drop policy if exists "Allow update in agency-assets" on storage.objects;
 create policy "Allow update in agency-assets"
   on storage.objects for update
   using (bucket_id = 'agency-assets');
 
+drop policy if exists "Allow delete in agency-assets" on storage.objects;
 create policy "Allow delete in agency-assets"
   on storage.objects for delete
   using (bucket_id = 'agency-assets');
@@ -182,3 +188,33 @@ create table if not exists public.site_monitors (
   alerts jsonb not null default '[]'::jsonb,
   checked_at timestamptz not null default now()
 );
+
+-- ============================================================================
+-- 8. Permissões & RLS (Uso interno do App Desktop/Local com Anon/Publishable Key)
+-- ============================================================================
+do $$
+declare
+  tbl text;
+begin
+  foreach tbl in array array[
+    'clients',
+    'prospects',
+    'metrics_snapshots',
+    'reports',
+    'creatives',
+    'client_checklists',
+    'proposals',
+    'ad_campaigns',
+    'site_monitors'
+  ]
+  loop
+    execute format('grant select, insert, update, delete on table public.%I to anon, authenticated', tbl);
+    execute format('alter table public.%I enable row level security', tbl);
+    execute format('drop policy if exists "Agency OS internal full access" on public.%I', tbl);
+    execute format(
+      'create policy "Agency OS internal full access" on public.%I for all to anon, authenticated using (true) with check (true)',
+      tbl
+    );
+  end loop;
+end $$;
+

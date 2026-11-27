@@ -270,6 +270,38 @@ export interface SiteMonitorResult {
   checked_at: string
 }
 
+export interface BrandExtractResult {
+  ok: boolean
+  website_url: string
+  site_name: string
+  description: string
+  logo_url: string
+  primary_color: string
+  secondary_color: string
+  accent_color: string
+  palette: string[]
+  error: string
+}
+
+export type LandingPageStyle = 'luxury_dark' | 'clean_clinic' | 'direct_conversion'
+
+export interface LandingPageGenerateResult {
+  is_mock_ai: boolean
+  style: LandingPageStyle | string
+  copy: {
+    hero_badge: string
+    hero_headline: string
+    hero_subheadline: string
+    hero_cta: string
+    benefits: Array<{ title: string; desc: string }>
+    steps: Array<{ title: string; desc: string }>
+    testimonials: Array<{ author: string; quote: string }>
+    faqs: Array<{ q: string; a: string }>
+  }
+  html_code: string
+  whatsapp_pitch: string
+}
+
 export interface AdGroupPlan {
   name: string
   intent: string

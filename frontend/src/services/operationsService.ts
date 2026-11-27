@@ -1,9 +1,12 @@
 import { API_BASE_URL, getSupabase } from '../lib/supabase'
 import type {
   AdsCampaignPlan,
+  BrandExtractResult,
   CampaignEvaluationResponse,
   ChecklistTask,
   Client,
+  LandingPageGenerateResult,
+  LandingPageStyle,
   MetricSnapshot,
   ProposalRequestPayload,
   ProposalResponseData,
@@ -449,5 +452,59 @@ export const operationsService = {
         payload.hosting_monthly_cost,
       whatsapp_summary: summary,
     }
+  },
+
+  async extractBrandFromSite(websiteUrl: string): Promise<BrandExtractResult> {
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/operations/extract-brand`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ website_url: websiteUrl }),
+        signal: AbortSignal.timeout(12000),
+      })
+      if (resp.ok) {
+        return (await resp.json()) as BrandExtractResult
+      }
+    } catch {
+      // Backend offline fallback
+    }
+    return {
+      ok: false,
+      website_url: websiteUrl,
+      site_name: '',
+      description: '',
+      logo_url: '',
+      primary_color: '#3b82f6',
+      secondary_color: '#18181b',
+      accent_color: '#f4f4f5',
+      palette: [],
+      error: 'Não foi possível extrair cores do site (verifique se o backend está online).',
+    }
+  },
+
+  async generateLandingPageModel(params: {
+    client_name: string
+    niche: string
+    city: string
+    offer: string
+    target_audience: string
+    whatsapp_number: string
+    primary_color: string
+    secondary_color: string
+    accent_color: string
+    logo_url: string
+    style: LandingPageStyle
+    use_ai: boolean
+  }): Promise<LandingPageGenerateResult> {
+    const resp = await fetch(`${API_BASE_URL}/api/operations/landing-page/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+      signal: AbortSignal.timeout(25000),
+    })
+    if (!resp.ok) {
+      throw new Error(`Erro HTTP ${resp.status} ao gerar modelo de Landing Page.`)
+    }
+    return (await resp.json()) as LandingPageGenerateResult
   },
 }

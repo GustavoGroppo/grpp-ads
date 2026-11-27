@@ -2,14 +2,21 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import html as html_lib
+import ipaddress
+import json
+import re
 import socket
 import ssl
 import time
-from urllib.parse import urlparse
+from collections import Counter
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from bs4 import BeautifulSoup
 from pydantic import BaseModel
+
+from app.core.config import settings
 
 
 class SiteMonitorTarget(BaseModel):
@@ -577,3 +584,595 @@ async def check_single_website(target: SiteMonitorTarget) -> SiteMonitorResult:
 async def monitor_websites_batch(targets: list[SiteMonitorTarget]) -> list[SiteMonitorResult]:
     tasks = [check_single_website(t) for t in targets]
     return list(await asyncio.gather(*tasks))
+
+
+class BrandExtractRequest(BaseModel):
+    website_url: str
+
+
+class BrandExtractResponse(BaseModel):
+    ok: bool
+    website_url: str
+    site_name: str = ""
+    description: str = ""
+    logo_url: str = ""
+    primary_color: str = "#3b82f6"
+    secondary_color: str = "#18181b"
+    accent_color: str = "#f4f4f5"
+    palette: list[str] = []
+    error: str = ""
+
+
+def _is_safe_public_url(raw_url: str) -> bool:
+    parsed = urlparse(raw_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return False
+    host = parsed.hostname.lower()
+    if host in ("localhost", "127.0.0.1", "0.0.0.0", "::1"):
+        return False
+    try:
+        ip = ipaddress.ip_address(socket.gethostbyname(host))
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved:
+            return False
+    except Exception:
+        return False
+    return True
+
+
+def _normalize_hex(raw: str) -> str | None:
+    s = raw.strip().lower()
+    if not s.startswith("#"):
+        return None
+    body = s[1:]
+    if len(body) == 3 and all(c in "0123456789abcdef" for c in body):
+        return "#" + "".join(c * 2 for c in body)
+    if len(body) == 6 and all(c in "0123456789abcdef" for c in body):
+        return "#" + body
+    return None
+
+
+def _hex_rgb(hex_color: str) -> tuple[int, int, int]:
+    h = hex_color.lstrip("#")
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def _is_chromatic(hex_color: str) -> bool:
+    r, g, b = _hex_rgb(hex_color)
+    return (max(r, g, b) - min(r, g, b)) >= 28
+
+
+def _luminance(hex_color: str) -> float:
+    r, g, b = _hex_rgb(hex_color)
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+async def extract_brand_from_site(req: BrandExtractRequest) -> BrandExtractResponse:
+    raw = (req.website_url or "").strip()
+    if not raw:
+        return BrandExtractResponse(ok=False, website_url="", error="Informe a URL do site.")
+
+    normalized = raw if raw.startswith(("http://", "https://")) else f"https://{raw}"
+    if not _is_safe_public_url(normalized):
+        return BrandExtractResponse(
+            ok=False,
+            website_url=normalized,
+            error="URL inválida ou bloqueada por segurança.",
+        )
+
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True, headers=headers) as client:
+            resp = await client.get(normalized)
+            resp.raise_for_status()
+            final_url = str(resp.url)
+            html_text = resp.text or ""
+            soup = BeautifulSoup(html_text, "html.parser")
+
+            css_chunks: list[str] = [s.get_text(" ", strip=True) for s in soup.find_all("style")]
+            for tag in soup.find_all(style=True):
+                css_chunks.append(str(tag.get("style") or ""))
+
+            # Busca até 2 folhas de estilo externas do mesmo domínio
+            base_host = urlparse(final_url).hostname or ""
+            css_links: list[str] = []
+            for link in soup.find_all("link", rel=lambda r: r and "stylesheet" in str(r).lower()):
+                href = link.get("href")
+                if isinstance(href, str) and href.strip():
+                    abs_css = urljoin(final_url, href.strip())
+                    if urlparse(abs_css).hostname == base_host and _is_safe_public_url(abs_css):
+                        css_links.append(abs_css)
+                if len(css_links) >= 2:
+                    break
+
+            for css_url in css_links:
+                try:
+                    c_resp = await client.get(css_url, timeout=4.0)
+                    if c_resp.status_code == 200:
+                        css_chunks.append((c_resp.text or "")[:120_000])
+                except Exception:
+                    pass
+    except Exception as exc:
+        return BrandExtractResponse(
+            ok=False,
+            website_url=normalized,
+            error=f"Não foi possível acessar o site ({type(exc).__name__}).",
+        )
+
+    combined_css = "\n".join(css_chunks)
+
+    # 1. Meta theme-color / msapplication-TileColor
+    theme_colors: list[str] = []
+    for meta_name in ("theme-color", "msapplication-tilecolor"):
+        tag = soup.find("meta", attrs={"name": lambda v: isinstance(v, str) and v.lower() == meta_name})
+        if tag and isinstance(tag.get("content"), str):
+            norm = _normalize_hex(tag["content"])
+            if norm:
+                theme_colors.append(norm)
+
+    # 2. CSS custom properties (--primary, --brand, --accent, --secondary)
+    var_matches = re.findall(
+        r"--[a-z0-9_-]*(?:primary|brand|main|accent|secondary|cor)[a-z0-9_-]*\s*:\s*(#[0-9a-fA-F]{3,6})\b",
+        combined_css,
+        flags=re.IGNORECASE,
+    )
+    var_colors = [c for c in (_normalize_hex(m) for m in var_matches) if c]
+
+    # 3. Frequência geral de cores hex no CSS/HTML
+    all_hex_raw = re.findall(r"#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b", combined_css + "\n" + html_text[:60_000])
+    counts: Counter[str] = Counter()
+    for raw_hex in all_hex_raw:
+        norm = _normalize_hex(raw_hex)
+        if norm:
+            counts[norm] += 1
+
+    chromatic_ranked = [
+        c for c, _ in counts.most_common(40)
+        if _is_chromatic(c) and 22 < _luminance(c) < 238
+    ]
+    dark_ranked = [c for c, _ in counts.most_common(40) if _luminance(c) <= 55]
+    light_ranked = [c for c, _ in counts.most_common(40) if _luminance(c) >= 210]
+
+    palette: list[str] = []
+    for c in [*theme_colors, *var_colors, *chromatic_ranked, *dark_ranked, *light_ranked]:
+        if c not in palette:
+            palette.append(c)
+        if len(palette) >= 8:
+            break
+
+    primary = (
+        next((c for c in [*theme_colors, *var_colors] if _is_chromatic(c)), None)
+        or (chromatic_ranked[0] if chromatic_ranked else None)
+        or (theme_colors[0] if theme_colors else "#3b82f6")
+    )
+    secondary = (
+        next((c for c in dark_ranked if c != primary), None)
+        or next((c for c in var_colors if c != primary), None)
+        or "#18181b"
+    )
+    accent = (
+        next((c for c in chromatic_ranked if c != primary and c != secondary), None)
+        or (light_ranked[0] if light_ranked else "#f4f4f5")
+    )
+
+    # 4. Nome, Descrição e Logo
+    og_site = soup.find("meta", attrs={"property": "og:site_name"})
+    raw_title = (
+        (og_site.get("content") or "").strip()
+        if og_site
+        else ((soup.title.string or "").strip() if soup.title and soup.title.string else "")
+    )
+    site_name = re.split(r"\s*[|\-–—:]\s*", raw_title)[0].strip()[:60] if raw_title else ""
+
+    meta_desc_tag = soup.find("meta", attrs={"name": lambda v: isinstance(v, str) and v.lower() == "description"})
+    description = (meta_desc_tag.get("content") or "").strip()[:180] if meta_desc_tag else ""
+
+    logo_url = ""
+    for img in soup.find_all("img"):
+        src = str(img.get("src") or img.get("data-src") or "").strip()
+        if not src or src.startswith("data:image/svg"):
+            continue
+        blob = " ".join([
+            src.lower(),
+            str(img.get("alt") or "").lower(),
+            " ".join(img.get("class") or []).lower() if isinstance(img.get("class"), list) else str(img.get("class") or "").lower(),
+            str(img.get("id") or "").lower(),
+        ])
+        if "logo" in blob:
+            logo_url = urljoin(final_url, src)
+            break
+
+    if not logo_url:
+        og_img = soup.find("meta", attrs={"property": "og:image"})
+        if og_img and isinstance(og_img.get("content"), str):
+            logo_url = urljoin(final_url, og_img["content"].strip())
+    if not logo_url:
+        icon_link = soup.find("link", attrs={"rel": lambda r: r and any(k in str(r).lower() for k in ("apple-touch-icon", "icon"))})
+        if icon_link and isinstance(icon_link.get("href"), str):
+            logo_url = urljoin(final_url, icon_link["href"].strip())
+
+    return BrandExtractResponse(
+        ok=True,
+        website_url=final_url,
+        site_name=site_name,
+        description=description,
+        logo_url=logo_url,
+        primary_color=primary,
+        secondary_color=secondary,
+        accent_color=accent,
+        palette=palette,
+    )
+
+
+class LandingPageGenerateRequest(BaseModel):
+    client_name: str
+    niche: str = "Negócio Local"
+    city: str = ""
+    offer: str = ""
+    target_audience: str = ""
+    whatsapp_number: str = ""
+    primary_color: str = "#3b82f6"
+    secondary_color: str = "#09090b"
+    accent_color: str = "#f4f4f5"
+    logo_url: str = ""
+    style: str = "luxury_dark"  # "luxury_dark" | "clean_clinic" | "direct_conversion"
+    use_ai: bool = True
+
+
+class LandingPageSectionCopy(BaseModel):
+    hero_badge: str
+    hero_headline: str
+    hero_subheadline: str
+    hero_cta: str
+    benefits: list[dict[str, str]]
+    steps: list[dict[str, str]]
+    testimonials: list[dict[str, str]]
+    faqs: list[dict[str, str]]
+
+
+class LandingPageGenerateResponse(BaseModel):
+    is_mock_ai: bool
+    style: str
+    copy: LandingPageSectionCopy
+    html_code: str
+    whatsapp_pitch: str
+
+
+def _clean_wa_link(phone: str, client_name: str, offer: str) -> str:
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+    if digits and not digits.startswith("55") and len(digits) in (10, 11):
+        digits = f"55{digits}"
+    msg = f"Olá! Vim pela página da {client_name} e gostaria de saber mais sobre {offer}."
+    from urllib.parse import quote
+    if digits:
+        return f"https://wa.me/{digits}?text={quote(msg)}"
+    return f"https://wa.me/?text={quote(msg)}"
+
+
+def _render_landing_page_html(
+    req: LandingPageGenerateRequest,
+    copy_data: LandingPageSectionCopy,
+) -> str:
+    esc = html_lib.escape
+    is_light = req.style == "clean_clinic"
+    is_direct = req.style == "direct_conversion"
+
+    bg_page = "#f8fafc" if is_light else "#09090b"
+    bg_card = "#ffffff" if is_light else "#111114"
+    bg_soft = "#f1f5f9" if is_light else "#18181b"
+    text_main = "#0f172a" if is_light else "#fafafa"
+    text_muted = "#475569" if is_light else "#a1a1aa"
+    border_col = "#e2e8f0" if is_light else "#27272a"
+
+    primary = req.primary_color if req.primary_color.startswith("#") else "#3b82f6"
+    wa_url = _clean_wa_link(
+        req.whatsapp_number,
+        req.client_name,
+        req.offer.strip() or req.niche,
+    )
+    city_badge = f" · {esc(req.city)}" if req.city.strip() else ""
+    logo_html = (
+        f'<img src="{esc(req.logo_url)}" alt="{esc(req.client_name)}" class="h-9 w-9 rounded-lg object-cover border" style="border-color:{border_col}">'
+        if req.logo_url.strip()
+        else f'<div class="h-9 w-9 rounded-lg flex items-center justify-center font-bold text-white text-sm" style="background:{primary}">{esc(req.client_name[:2].upper())}</div>'
+    )
+
+    benefits_html = "\n".join(
+        f"""
+        <div class="rounded-2xl p-6 border transition hover:-translate-y-0.5" style="background:{bg_card};border-color:{border_col}">
+          <div class="w-10 h-10 rounded-xl flex items-center justify-center mb-4 font-bold text-sm" style="background:{primary}22;color:{primary}">0{idx + 1}</div>
+          <h3 class="text-lg font-semibold mb-2" style="color:{text_main}">{esc(b.get('title', ''))}</h3>
+          <p class="text-sm leading-relaxed" style="color:{text_muted}">{esc(b.get('desc', ''))}</p>
+        </div>"""
+        for idx, b in enumerate(copy_data.benefits[:4])
+    )
+
+    steps_html = "\n".join(
+        f"""
+        <div class="flex gap-4 items-start rounded-2xl p-5 border" style="background:{bg_card};border-color:{border_col}">
+          <div class="shrink-0 w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm text-white" style="background:{primary}">{idx + 1}</div>
+          <div>
+            <h4 class="font-semibold text-base" style="color:{text_main}">{esc(s.get('title', ''))}</h4>
+            <p class="text-sm mt-1" style="color:{text_muted}">{esc(s.get('desc', ''))}</p>
+          </div>
+        </div>"""
+        for idx, s in enumerate(copy_data.steps[:3])
+    )
+
+    testimonials_html = "\n".join(
+        f"""
+        <div class="rounded-2xl p-6 border" style="background:{bg_card};border-color:{border_col}">
+          <div class="text-amber-400 text-sm mb-3">★★★★★</div>
+          <p class="text-sm italic leading-relaxed mb-4" style="color:{text_main}">"{esc(t.get('quote', ''))}"</p>
+          <p class="text-xs font-semibold" style="color:{primary}">{esc(t.get('author', ''))}</p>
+        </div>"""
+        for t in copy_data.testimonials[:3]
+    )
+
+    faqs_html = "\n".join(
+        f"""
+        <details class="group rounded-xl border p-4" style="background:{bg_card};border-color:{border_col}">
+          <summary class="cursor-pointer font-medium text-sm flex items-center justify-between" style="color:{text_main}">
+            <span>{esc(f.get('q', ''))}</span>
+            <span style="color:{primary}">+</span>
+          </summary>
+          <p class="mt-2.5 text-sm leading-relaxed" style="color:{text_muted}">{esc(f.get('a', ''))}</p>
+        </details>"""
+        for f in copy_data.faqs[:4]
+    )
+
+    hero_align = "text-left" if is_direct else "text-center mx-auto"
+    hero_width = "max-w-4xl" if is_direct else "max-w-3xl"
+
+    return f"""<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{esc(req.client_name)} | {esc(req.offer.strip() or req.niche)}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {{ font-family: 'Inter', system-ui, -apple-system, sans-serif; background: {bg_page}; color: {text_main}; }}
+  </style>
+</head>
+<body class="antialiased selection:bg-blue-500 selection:text-white">
+  <!-- Navbar -->
+  <header class="sticky top-0 z-40 backdrop-blur-md border-b" style="background:{bg_page}dd;border-color:{border_col}">
+    <div class="max-w-6xl mx-auto px-5 py-3.5 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        {logo_html}
+        <div>
+          <span class="font-bold text-sm sm:text-base tracking-tight block leading-none">{esc(req.client_name)}</span>
+          <span class="text-[11px]" style="color:{text_muted}">{esc(req.niche)}{city_badge}</span>
+        </div>
+      </div>
+      <a href="{esc(wa_url)}" target="_blank" rel="noopener"
+         class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-lg transition hover:opacity-90"
+         style="background:{primary}">
+        {esc(copy_data.hero_cta)}
+      </a>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="relative overflow-hidden py-16 sm:py-24 px-5">
+    <div class="absolute inset-0 pointer-events-none opacity-20"
+         style="background: radial-gradient(circle at 50% 0%, {primary}, transparent 65%);"></div>
+    <div class="relative max-w-6xl mx-auto">
+      <div class="{hero_width} {hero_align}">
+        <span class="inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-semibold mb-5 border"
+              style="background:{primary}18;color:{primary};border-color:{primary}44">
+          ★ {esc(copy_data.hero_badge)}
+        </span>
+        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight mb-5">
+          {esc(copy_data.hero_headline)}
+        </h1>
+        <p class="text-base sm:text-lg leading-relaxed mb-8" style="color:{text_muted}">
+          {esc(copy_data.hero_subheadline)}
+        </p>
+        <div class="flex flex-wrap items-center {'justify-start' if is_direct else 'justify-center'} gap-3">
+          <a href="{esc(wa_url)}" target="_blank" rel="noopener"
+             class="inline-flex items-center justify-center rounded-xl px-7 py-3.5 text-sm sm:text-base font-semibold text-white shadow-xl transition hover:scale-[1.02]"
+             style="background:{primary}">
+            {esc(copy_data.hero_cta)} &rarr;
+          </a>
+          <a href="#como-funciona"
+             class="inline-flex items-center justify-center rounded-xl px-6 py-3.5 text-sm font-medium border transition"
+             style="border-color:{border_col};background:{bg_card};color:{text_main}">
+            Ver como funciona
+          </a>
+        </div>
+        <p class="mt-4 text-xs" style="color:{text_muted}">
+          Atendimento rápido pelo WhatsApp · Sem compromisso · {esc(req.client_name)}
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Diferenciais -->
+  <section class="py-14 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
+    <div class="max-w-6xl mx-auto">
+      <div class="text-center max-w-2xl mx-auto mb-10">
+        <span class="text-xs font-semibold uppercase tracking-wider" style="color:{primary}">Por que escolher a {esc(req.client_name)}</span>
+        <h2 class="text-2xl sm:text-3xl font-bold mt-2">Estrutura pensada para o seu resultado</h2>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        {benefits_html}
+      </div>
+    </div>
+  </section>
+
+  <!-- Passo a Passo -->
+  <section id="como-funciona" class="py-16 px-5 border-t" style="border-color:{border_col}">
+    <div class="max-w-4xl mx-auto">
+      <div class="text-center mb-10">
+        <span class="text-xs font-semibold uppercase tracking-wider" style="color:{primary}">Atendimento Simples</span>
+        <h2 class="text-2xl sm:text-3xl font-bold mt-2">Como funciona em 3 passos</h2>
+      </div>
+      <div class="space-y-4">
+        {steps_html}
+      </div>
+    </div>
+  </section>
+
+  <!-- Prova Social -->
+  <section class="py-16 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
+    <div class="max-w-6xl mx-auto">
+      <div class="text-center mb-10">
+        <span class="text-xs font-semibold uppercase tracking-wider" style="color:{primary}">Clientes Satisfeitos</span>
+        <h2 class="text-2xl sm:text-3xl font-bold mt-2">Quem já confiou recomenda</h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        {testimonials_html}
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="py-16 px-5 border-t" style="border-color:{border_col}">
+    <div class="max-w-3xl mx-auto">
+      <div class="text-center mb-8">
+        <h2 class="text-2xl font-bold">Dúvidas Frequentes</h2>
+      </div>
+      <div class="space-y-3">
+        {faqs_html}
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA Final -->
+  <section class="py-16 px-5 border-t" style="border-color:{border_col}">
+    <div class="max-w-4xl mx-auto rounded-3xl p-8 sm:p-12 text-center border"
+         style="background:linear-gradient(135deg, {primary}22, {bg_card});border-color:{primary}55">
+      <h2 class="text-2xl sm:text-3xl font-bold mb-3">Pronto para dar o próximo passo?</h2>
+      <p class="text-sm sm:text-base mb-6 max-w-xl mx-auto" style="color:{text_muted}">
+        Fale agora com a equipe da {esc(req.client_name)} pelo WhatsApp e receba um atendimento personalizado.
+      </p>
+      <a href="{esc(wa_url)}" target="_blank" rel="noopener"
+         class="inline-flex items-center justify-center rounded-xl px-8 py-4 text-base font-semibold text-white shadow-xl transition hover:scale-[1.02]"
+         style="background:{primary}">
+        {esc(copy_data.hero_cta)}
+      </a>
+    </div>
+  </section>
+
+  <footer class="border-t py-8 px-5 text-center text-xs" style="border-color:{border_col};color:{text_muted}">
+    © {datetime.datetime.now().year} {esc(req.client_name)} · {esc(req.niche)}{city_badge} · Todos os direitos reservados.
+  </footer>
+</body>
+</html>"""
+
+
+async def generate_landing_page_model(
+    req: LandingPageGenerateRequest,
+) -> LandingPageGenerateResponse:
+    offer = req.offer.strip() or req.niche.strip() or "Atendimento Especializado"
+    city_txt = f" em {req.city.strip()}" if req.city.strip() else ""
+
+    copy_data = LandingPageSectionCopy(
+        hero_badge=f"Especialista em {req.niche}{city_txt}",
+        hero_headline=f"Solução completa em {offer} com atendimento ágil e padrão superior",
+        hero_subheadline=(
+            f"Na {req.client_name}, unimos atendimento próximo, transparência e alta especialização para entregar "
+            f"exatamente o que {req.target_audience.strip() or 'você e sua família'} procuram."
+        ),
+        hero_cta="Falar no WhatsApp Agora",
+        benefits=[
+            {
+                "title": "Atendimento Personalizado",
+                "desc": f"Avaliação individual para indicar a melhor solução em {offer.lower()} sem enrolação.",
+            },
+            {
+                "title": "Agilidade no WhatsApp",
+                "desc": "Resposta rápida, agendamento descomplicado e suporte direto com nossa equipe.",
+            },
+            {
+                "title": "Qualidade Comprovada",
+                "desc": f"Referência em {req.niche.lower()} com foco em resultado real e acabamento impecável.",
+            },
+            {
+                "title": "Transparência Total",
+                "desc": "Condições claras desde o primeiro contato, com orientação completa em cada etapa.",
+            },
+        ],
+        steps=[
+            {"title": "Toque no botão de WhatsApp", "desc": "Você inicia uma conversa direta com nossa equipe em segundos."},
+            {"title": "Entendimento da sua necessidade", "desc": "Fazemos uma triagem rápida e tiramos todas as suas dúvidas."},
+            {"title": "Atendimento & Resultado", "desc": f"Agendamos ou iniciamos seu atendimento na {req.client_name} com total suporte."},
+        ],
+        testimonials=[
+            {"author": "Mariana S. · Cliente Verificada", "quote": f"Atendimento impecável da {req.client_name}! Desde o primeiro contato no WhatsApp me senti super segura."},
+            {"author": "Ricardo M. · Cliente Verificado", "quote": "Superou minhas expectativas em qualidade, agilidade e atenção aos detalhes. Recomendo muito!"},
+            {"author": "Camila F. · Cliente Verificada", "quote": "Excelente experiência do início ao fim. Equipe muito preparada e transparente."},
+        ],
+        faqs=[
+            {"q": "Como funciona o primeiro atendimento?", "a": "Basta clicar em qualquer botão de WhatsApp desta página para falar direto com nossa equipe e tirar dúvidas sem compromisso."},
+            {"q": "Vocês atendem com horário marcado?", "a": "Sim! Organizamos os horários pelo WhatsApp para que você seja atendido com pontualidade e calma."},
+            {"q": "Quais são as formas de pagamento?", "a": "Trabalhamos com Pix, cartões de crédito e condições facilitadas apresentadas na avaliação."},
+            {"q": "Onde fica localizada a empresa?", "a": f"Atendemos{city_txt or ' em nossa região'} com estrutura preparada e fácil acesso. Envie um oi no WhatsApp para receber a localização exata."},
+        ],
+    )
+    is_mock = True
+
+    if req.use_ai and settings.gemini_api_key:
+        try:
+            from google import genai
+
+            prompt = (
+                "Você é copywriter especialista em Landing Pages de altíssima conversão para negócios locais.\n"
+                f"Empresa: {req.client_name}\nNicho: {req.niche}\nOferta: {offer}\nCidade: {req.city or 'Brasil'}\n"
+                f"Público: {req.target_audience or 'Público qualificado'}\n\n"
+                "Retorne APENAS um JSON válido com as chaves exatas:\n"
+                "{\n"
+                '  "hero_badge": "curta de 3 a 6 palavras",\n'
+                '  "hero_headline": "headline forte e persuasiva de até 12 palavras em PT-BR",\n'
+                '  "hero_subheadline": "subtítulo de até 24 palavras",\n'
+                '  "hero_cta": "texto curto do botão (ex: Solicitar Atendimento no WhatsApp)",\n'
+                '  "benefits": [{"title": "...", "desc": "..."} (4 itens)],\n'
+                '  "steps": [{"title": "...", "desc": "..."} (3 itens)],\n'
+                '  "testimonials": [{"author": "...", "quote": "..."} (3 itens)],\n'
+                '  "faqs": [{"q": "...", "a": "..."} (4 itens)]\n'
+                "}"
+            )
+            gclient = genai.Client(api_key=settings.gemini_api_key)
+            resp = gclient.models.generate_content(model=settings.gemini_model, contents=prompt)
+            raw = (resp.text or "").strip()
+            s_idx, e_idx = raw.find("{"), raw.rfind("}")
+            if s_idx != -1 and e_idx > s_idx:
+                parsed = json.loads(raw[s_idx : e_idx + 1])
+                if isinstance(parsed, dict) and parsed.get("hero_headline"):
+                    copy_data = LandingPageSectionCopy(
+                        hero_badge=str(parsed.get("hero_badge") or copy_data.hero_badge),
+                        hero_headline=str(parsed.get("hero_headline") or copy_data.hero_headline),
+                        hero_subheadline=str(parsed.get("hero_subheadline") or copy_data.hero_subheadline),
+                        hero_cta=str(parsed.get("hero_cta") or copy_data.hero_cta),
+                        benefits=parsed.get("benefits") or copy_data.benefits,
+                        steps=parsed.get("steps") or copy_data.steps,
+                        testimonials=parsed.get("testimonials") or copy_data.testimonials,
+                        faqs=parsed.get("faqs") or copy_data.faqs,
+                    )
+                    is_mock = False
+        except Exception:
+            pass
+
+    html_code = _render_landing_page_html(req, copy_data)
+    whatsapp_pitch = (
+        f"Olá! Preparei um *modelo exclusivo de Landing Page* para a *{req.client_name}* "
+        f"já com a identidade visual da marca e foco em captação no WhatsApp.\n\n"
+        f"Estou te enviando o arquivo/prévia para você abrir no celular ou computador e aprovar. "
+        f"Se gostar da estrutura, já podemos colocar no ar com seu domínio!"
+    )
+
+    return LandingPageGenerateResponse(
+        is_mock_ai=is_mock,
+        style=req.style,
+        copy=copy_data,
+        html_code=html_code,
+        whatsapp_pitch=whatsapp_pitch,
+    )
+

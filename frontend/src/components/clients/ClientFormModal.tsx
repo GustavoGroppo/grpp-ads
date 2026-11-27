@@ -1,6 +1,7 @@
-import { Upload, X } from 'lucide-react'
+import { Sparkles, Upload, Wand2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { clientsService } from '../../services/clientsService'
+import { operationsService } from '../../services/operationsService'
 import {
   CLIENT_STATUS_OPTIONS,
   type Client,
@@ -62,7 +63,45 @@ export function ClientFormModal({
   const [form, setForm] = useState<ClientInput>(() => buildInitialState(editingClient))
   const [saving, setSaving] = useState(false)
   const [uploadingLogo, setUploadingLogo] = useState(false)
+  const [extractingBrand, setExtractingBrand] = useState(false)
+  const [extractedPalette, setExtractedPalette] = useState<string[]>([])
+  const [brandHint, setBrandHint] = useState('')
   const [error, setError] = useState('')
+
+  const handleExtractBrandFromSite = async () => {
+    if (!form.website_url.trim()) {
+      setError('Cole o endereço do site do cliente antes de extrair as cores.')
+      return
+    }
+    setExtractingBrand(true)
+    setError('')
+    setBrandHint('')
+    try {
+      const res = await operationsService.extractBrandFromSite(form.website_url)
+      if (!res.ok) {
+        setError(res.error || 'Não foi possível ler as cores deste site.')
+        return
+      }
+      setForm((prev) => ({
+        ...prev,
+        website_url: res.website_url || prev.website_url,
+        name: prev.name.trim() ? prev.name : res.site_name || prev.name,
+        logo_url: prev.logo_url.trim() ? prev.logo_url : res.logo_url || prev.logo_url,
+        notes: prev.notes.trim() ? prev.notes : res.description || prev.notes,
+        brand_colors: {
+          primary: res.primary_color || prev.brand_colors.primary,
+          secondary: res.secondary_color || prev.brand_colors.secondary,
+          accent: res.accent_color || prev.brand_colors.accent,
+        },
+      }))
+      setExtractedPalette(res.palette || [])
+      setBrandHint(
+        `Cores e marca extraídas de ${res.website_url}! Clique em qualquer cor da paleta abaixo se quiser ajustar.`,
+      )
+    } finally {
+      setExtractingBrand(false)
+    }
+  }
 
   const handleLogoFile = async (file: File | undefined) => {
     if (!file) return
@@ -229,15 +268,32 @@ export function ClientFormModal({
 
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-medium text-zinc-300">
-                  Site
+                  Site (para clientes que já têm site, extraia as cores automático)
                 </label>
-                <input
-                  type="text"
-                  value={form.website_url}
-                  onChange={(e) => setForm({ ...form, website_url: e.target.value })}
-                  placeholder="https://empresa.com.br"
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
-                />
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <input
+                    type="text"
+                    value={form.website_url}
+                    onChange={(e) => setForm({ ...form, website_url: e.target.value })}
+                    placeholder="https://empresa.com.br (deixe vazio se for cliente 100% novo)"
+                    className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void handleExtractBrandFromSite()}
+                    disabled={extractingBrand || !form.website_url.trim()}
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-blue-500/35 bg-blue-500/10 px-3.5 py-2 text-xs font-medium text-blue-300 hover:bg-blue-500/20 disabled:opacity-40"
+                  >
+                    <Wand2 className="h-3.5 w-3.5" />
+                    {extractingBrand ? 'Extraindo...' : 'Extrair Cores & Logo'}
+                  </button>
+                </div>
+                {brandHint && (
+                  <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-emerald-400">
+                    <Sparkles className="h-3 w-3 shrink-0" />
+                    {brandHint}
+                  </p>
+                )}
               </div>
             </div>
           </section>
@@ -294,7 +350,7 @@ export function ClientFormModal({
           {/* Brand Kit */}
           <section className="space-y-3 border-t border-zinc-800/80 pt-5">
             <h3 className="text-xs font-medium uppercase tracking-wider text-zinc-500">
-              Brand Kit
+              Brand Kit (Automático pelo site ou manual se cliente 100% novo)
             </h3>
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -360,6 +416,28 @@ export function ClientFormModal({
                     </div>
                   ))}
                 </div>
+                {extractedPalette.length > 0 && (
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] text-zinc-500">
+                      Cores do site (clique p/ usar como Primária):
+                    </span>
+                    {extractedPalette.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        title={`Definir ${hex} como cor primária`}
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            brand_colors: { ...prev.brand_colors, primary: hex },
+                          }))
+                        }
+                        style={{ backgroundColor: hex }}
+                        className="h-4 w-4 rounded-full border border-white/25 transition-transform hover:scale-110"
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="sm:col-span-2">

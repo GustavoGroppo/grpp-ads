@@ -4,6 +4,7 @@ import {
   Copy,
   Download,
   Film,
+  Globe,
   Image as ImageIcon,
   Search,
   Sliders,
@@ -17,6 +18,7 @@ import {
   buildLocalCreativeConcept,
   creativesService,
 } from '../../services/creativesService'
+import { LandingPageBuilderTab } from '../operations/LandingPageBuilderTab'
 import type {
   Client,
   CreativeFormat,
@@ -180,6 +182,7 @@ function drawRoundedRectPath(
 }
 
 export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
+  const [studioMode, setStudioMode] = useState<'creatives' | 'landing_page'>('creatives')
   const [selectedClientId, setSelectedClientId] = useState<string>(
     clients[0]?.id ?? '',
   )
@@ -896,23 +899,84 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
     setTimeout(() => setCopiedCaption(false), 1800)
   }
 
+  if (studioMode === 'landing_page') {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
+              Estúdio Criativo Pro &amp; Modelo de Landing Page
+            </h1>
+            <p className="mt-1 text-sm text-zinc-400">
+              Gere protótipos completos de Landing Page com as cores do cliente para baixar e enviar para aprovação.
+            </p>
+          </div>
+          <div className="inline-flex rounded-lg border border-zinc-800 bg-[#111114] p-1">
+            <button
+              type="button"
+              onClick={() => setStudioMode('creatives')}
+              className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              Criativos &amp; Reels
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMode('landing_page')}
+              className="inline-flex items-center gap-1.5 rounded-md bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-100"
+            >
+              <Globe className="h-3.5 w-3.5 text-blue-400" />
+              Modelo Landing Page
+            </button>
+          </div>
+        </div>
+
+        <LandingPageBuilderTab
+          clients={clients}
+          selectedClientId={selectedClientId}
+          onSelectClientId={setSelectedClientId}
+        />
+      </div>
+    )
+  }
+
   if (clients.length === 0) {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
-            Estúdio Criativo Pro (Flux · OpenAI · Imagen)
-          </h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Direção de arte publicitária, geração de fotos de estúdio com múltiplos motores de IA, color grading e exportação pronta para Meta Ads.
-          </p>
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
+              Estúdio Criativo Pro (Flux · OpenAI · Imagen)
+            </h1>
+            <p className="mt-1 text-sm text-zinc-400">
+              Direção de arte publicitária, geração de fotos de estúdio e modelos de Landing Page para enviar ao cliente.
+            </p>
+          </div>
+          <div className="inline-flex rounded-lg border border-zinc-800 bg-[#111114] p-1">
+            <button
+              type="button"
+              onClick={() => setStudioMode('creatives')}
+              className="inline-flex items-center gap-1.5 rounded-md bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-100"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-blue-400" />
+              Criativos &amp; Reels
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMode('landing_page')}
+              className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              Modelo Landing Page
+            </button>
+          </div>
         </div>
         <div className="rounded-xl border border-zinc-800/90 bg-[#111114] px-6 py-12 text-center">
           <p className="text-sm font-medium text-zinc-200">
             Nenhum cliente cadastrado ainda
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            Cadastre seu primeiro cliente na aba Dashboard &amp; Clientes para gerar fotos e criativos usando o Brand Kit e logo dele.
+            Cadastre seu primeiro cliente na aba Dashboard &amp; Clientes para gerar fotos e criativos usando o Brand Kit e logo dele, ou mude para &quot;Modelo Landing Page&quot; acima.
           </p>
         </div>
       </div>
@@ -928,21 +992,42 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
             Estúdio Criativo Pro (Flux · OpenAI · Imagen)
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Direção de arte com câmera, lente, iluminação, variações em paralelo e color grading em 1080px para Meta Ads &amp; Instagram.
+            Direção de arte com câmera, lente, iluminação, variações em paralelo e modelos de Landing Page em 1 clique.
           </p>
         </div>
 
-        <select
-          value={selectedClientId}
-          onChange={(e) => setSelectedClientId(e.target.value)}
-          className="rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-100 focus:border-blue-500 focus:outline-none"
-        >
-          {clients.map((client) => (
-            <option key={client.id} value={client.id}>
-              {client.name} ({client.niche || 'Geral'})
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="inline-flex rounded-lg border border-zinc-800 bg-[#111114] p-1">
+            <button
+              type="button"
+              onClick={() => setStudioMode('creatives')}
+              className="inline-flex items-center gap-1.5 rounded-md bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-100"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-blue-400" />
+              Criativos &amp; Reels
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMode('landing_page')}
+              className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-zinc-200"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              Modelo Landing Page
+            </button>
+          </div>
+
+          <select
+            value={selectedClientId}
+            onChange={(e) => setSelectedClientId(e.target.value)}
+            className="rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-100 focus:border-blue-500 focus:outline-none"
+          >
+            {clients.map((client) => (
+              <option key={client.id} value={client.id}>
+                {client.name} ({client.niche || 'Geral'})
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {/* Main Studio Grid */}

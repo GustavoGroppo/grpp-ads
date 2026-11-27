@@ -489,6 +489,7 @@ export const operationsService = {
     offer: string
     target_audience: string
     whatsapp_number: string
+    instagram_handle?: string
     primary_color: string
     secondary_color: string
     accent_color: string

@@ -814,6 +814,7 @@ class LandingPageGenerateRequest(BaseModel):
     offer: str = ""
     target_audience: str = ""
     whatsapp_number: str = ""
+    instagram_handle: str = ""
     primary_color: str = "#3b82f6"
     secondary_color: str = "#09090b"
     accent_color: str = "#f4f4f5"
@@ -840,6 +841,9 @@ class LandingPageGenerateResponse(BaseModel):
     copy: LandingPageSectionCopy
     html_code: str
     whatsapp_pitch: str
+    why_landing_page_sells: str = ""
+    element_explanations: list[dict[str, str]] = []
+    client_explanation_whatsapp: str = ""
 
 
 def _clean_wa_digits(phone: str) -> str:
@@ -858,6 +862,14 @@ def _clean_wa_link(phone: str, client_name: str, offer: str) -> str:
     return f"https://wa.me/?text={quote(msg)}"
 
 
+def _resolve_instagram(handle: str, client_name: str) -> tuple[str, str]:
+    raw = (handle or "").strip().lstrip("@").split("/")[-1]
+    if not raw:
+        slug = re.sub(r"[^a-z0-9]", "", client_name.lower()) or "suaempresa"
+        raw = slug
+    return f"@{raw}", f"https://instagram.com/{raw}"
+
+
 def _render_landing_page_html(
     req: LandingPageGenerateRequest,
     copy_data: LandingPageSectionCopy,
@@ -867,18 +879,19 @@ def _render_landing_page_html(
     is_direct = req.style == "direct_conversion"
     is_luxury = req.style == "luxury_dark"
 
-    bg_page = "#f8fafc" if is_light else "#060608"
-    bg_card = "#ffffff" if is_light else "#0e0e12"
-    bg_soft = "#f1f5f9" if is_light else "#141419"
+    bg_page = "#f8fafc" if is_light else "#070709"
+    bg_card = "#ffffff" if is_light else "#101015"
+    bg_soft = "#f1f5f9" if is_light else "#15151c"
     text_main = "#0f172a" if is_light else "#fafafa"
     text_muted = "#475569" if is_light else "#a1a1aa"
     border_col = "#e2e8f0" if is_light else "rgba(255,255,255,0.09)"
-    glass_bg = "rgba(255,255,255,0.85)" if is_light else "rgba(18,18,24,0.78)"
+    glass_bg = "rgba(255,255,255,0.88)" if is_light else "rgba(18,18,24,0.82)"
 
     primary = req.primary_color if req.primary_color.startswith("#") else "#3b82f6"
     offer_display = req.offer.strip() or req.niche.strip() or "Atendimento VIP"
     wa_digits = _clean_wa_digits(req.whatsapp_number)
     wa_url = _clean_wa_link(req.whatsapp_number, req.client_name, offer_display)
+    ig_handle, ig_url = _resolve_instagram(req.instagram_handle, req.client_name)
     city_badge = f" · {esc(req.city)}" if req.city.strip() else ""
     heading_font = "'Playfair Display', Georgia, serif" if is_luxury else "'Plus Jakarta Sans', Inter, sans-serif"
 
@@ -895,18 +908,59 @@ def _render_landing_page_html(
         '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>',
     ]
 
+    # Bento Grid assimétrico (2 grandes + 2 médios)
+    bento_spans = [
+        "lg:col-span-7",
+        "lg:col-span-5",
+        "lg:col-span-5",
+        "lg:col-span-7",
+    ]
+
     benefits_html = "\n".join(
         f"""
-        <div class="group relative rounded-2xl p-6 border transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+        <div class="{bento_spans[idx % 4]} group relative rounded-2xl p-7 border transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl overflow-hidden"
              style="background:{bg_card};border-color:{border_col}">
-          <div class="w-11 h-11 rounded-xl flex items-center justify-center mb-5 transition-transform group-hover:scale-110"
-               style="background:{primary}1a;color:{primary};border:1px solid {primary}33">
-            {benefit_icons[idx % len(benefit_icons)]}
+          <div class="flex items-start justify-between gap-4 mb-5">
+            <div class="w-11 h-11 rounded-xl flex items-center justify-center transition-transform group-hover:scale-110"
+                 style="background:{primary}1a;color:{primary};border:1px solid {primary}33">
+              {benefit_icons[idx % len(benefit_icons)]}
+            </div>
+            <span class="font-mono text-xs font-semibold opacity-40" style="color:{text_muted}">0{idx + 1}</span>
           </div>
-          <h3 class="text-lg font-bold mb-2 tracking-tight" style="color:{text_main}">{esc(b.get('title', ''))}</h3>
+          <h3 class="text-xl font-bold mb-2 tracking-tight" style="color:{text_main}">{esc(b.get('title', ''))}</h3>
           <p class="text-sm leading-relaxed" style="color:{text_muted}">{esc(b.get('desc', ''))}</p>
         </div>"""
         for idx, b in enumerate(copy_data.benefits[:4])
+    )
+
+    ig_cards_data = [
+        ("Bastidores & Estrutura", f"Por dentro da {req.client_name} — padrão de atendimento", "342 curtidas"),
+        ("Resultado em Destaque", f"Antes e depois em {offer_display} · Qualidade real", "518 curtidas"),
+        ("Dica do Especialista", f"O que avaliar antes de contratar {req.niche.lower()}", "289 curtidas"),
+        ("Cliente Satisfeito ★", f"Depoimento real de quem já atendeu com a equipe", "415 curtidas"),
+    ]
+    ig_cards_html = "\n".join(
+        f"""
+        <a href="{esc(ig_url)}" target="_blank" rel="noopener"
+           class="group relative aspect-[4/5] rounded-2xl overflow-hidden border flex flex-col justify-between p-4 transition-transform duration-300 hover:-translate-y-1"
+           style="background:linear-gradient(155deg, {primary}{30 + idx * 10:02x}, {bg_card} 68%);border-color:{border_col}">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full backdrop-blur-md"
+                  style="background:rgba(0,0,0,0.45);color:#fff">Post Demonstração</span>
+            <svg class="w-4 h-4 opacity-80" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="color:{text_main}">
+              <rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>
+            </svg>
+          </div>
+          <div class="space-y-1.5">
+            <p class="text-xs font-bold leading-snug group-hover:underline" style="color:{text_main}">{esc(title_txt)}</p>
+            <p class="text-[11px] leading-relaxed line-clamp-2" style="color:{text_muted}">{esc(sub_txt)}</p>
+            <div class="pt-2 flex items-center justify-between text-[10px] font-medium" style="color:{primary}">
+              <span>♥ {esc(likes_txt)}</span>
+              <span>Abrir no Instagram &rarr;</span>
+            </div>
+          </div>
+        </a>"""
+        for idx, (title_txt, sub_txt, likes_txt) in enumerate(ig_cards_data)
     )
 
     steps_html = "\n".join(
@@ -928,7 +982,7 @@ def _render_landing_page_html(
           <div>
             <div class="flex items-center justify-between mb-4">
               <div class="text-amber-400 text-sm tracking-widest">★★★★★</div>
-              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full" style="background:{primary}18;color:{primary}">Verificado</span>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full" style="background:{primary}18;color:{primary}">Exemplo Ilustrativo</span>
             </div>
             <p class="text-sm leading-relaxed mb-5" style="color:{text_main}">&ldquo;{esc(t.get('quote', ''))}&rdquo;</p>
           </div>
@@ -952,30 +1006,22 @@ def _render_landing_page_html(
         for f in copy_data.faqs[:4]
     )
 
-    top_ribbon = (
-        f"""
-        <div class="text-center text-[11px] sm:text-xs font-medium py-2 px-4 text-white" style="background:linear-gradient(90deg, {primary}, {primary}cc)">
-          ⚡ Atendimento rápido hoje{city_badge} · Resposta imediata pelo WhatsApp para {esc(offer_display)}
-        </div>"""
-        if is_direct
-        else ""
-    )
-
     if req.hero_image_url.strip():
         hero_right_html = f"""
         <div class="relative">
           <div class="relative rounded-3xl overflow-hidden border shadow-2xl aspect-[4/5] sm:aspect-square lg:aspect-[4/4.3]" style="border-color:{border_col}">
             <img src="{esc(req.hero_image_url.strip())}" alt="{esc(req.client_name)}" class="w-full h-full object-cover">
-            <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent"></div>
-            <div class="absolute bottom-5 left-5 right-5 rounded-2xl p-4 backdrop-blur-md border" style="background:rgba(10,10,14,0.72);border-color:rgba(255,255,255,0.14)">
+            <div class="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent"></div>
+            <div class="absolute bottom-5 left-5 right-5 rounded-2xl p-4 backdrop-blur-md border" style="background:rgba(10,10,14,0.75);border-color:rgba(255,255,255,0.14)">
               <div class="flex items-center justify-between gap-3">
                 <div>
                   <p class="text-[11px] uppercase tracking-wider font-semibold" style="color:{primary}">Atendimento Exclusivo</p>
                   <p class="text-sm font-bold text-white">{esc(req.client_name)}</p>
                 </div>
-                <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
-                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Online agora
-                </span>
+                <a href="{esc(wa_url)}" target="_blank" rel="noopener"
+                   class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/30">
+                  WhatsApp Online &rarr;
+                </a>
               </div>
             </div>
           </div>
@@ -983,23 +1029,21 @@ def _render_landing_page_html(
     else:
         hero_right_html = f"""
         <div class="relative">
-          <div class="absolute -inset-4 rounded-3xl blur-2xl opacity-25 pointer-events-none" style="background:{primary}"></div>
+          <div class="absolute -inset-4 rounded-3xl blur-2xl opacity-20 pointer-events-none" style="background:{primary}"></div>
           <div class="relative rounded-3xl border p-6 sm:p-7 shadow-2xl backdrop-blur-xl space-y-5" style="background:{glass_bg};border-color:{border_col}">
             <div class="flex items-center justify-between border-b pb-4" style="border-color:{border_col}">
               <div class="flex items-center gap-3">
                 {logo_html}
                 <div>
-                  <p class="text-sm font-bold" style="color:{text_main}">Atendimento VIP · {esc(req.client_name)}</p>
-                  <p class="text-[11px] text-emerald-400 font-medium flex items-center gap-1.5">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Equipe disponível no WhatsApp
-                  </p>
+                  <p class="text-sm font-bold" style="color:{text_main}">Orçamento Rápido · {esc(req.client_name)}</p>
+                  <p class="text-[11px] text-emerald-400 font-medium">Atendimento direto no WhatsApp</p>
                 </div>
               </div>
               <span class="text-xs font-bold px-2.5 py-1 rounded-lg" style="background:{primary}1a;color:{primary}">4.9 ★</span>
             </div>
 
             <div class="space-y-3">
-              <p class="text-xs font-semibold uppercase tracking-wider" style="color:{text_muted}">Solicite seu atendimento em 30 segundos</p>
+              <p class="text-xs font-semibold uppercase tracking-wider" style="color:{text_muted}">Preencha em 20 segundos para iniciar no WhatsApp</p>
               <form id="waHeroForm" class="space-y-3">
                 <input id="waNome" type="text" required placeholder="Seu nome completo"
                        class="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none"
@@ -1021,15 +1065,15 @@ def _render_landing_page_html(
             <div class="grid grid-cols-3 gap-2 pt-2 text-center border-t" style="border-color:{border_col}">
               <div>
                 <p class="text-sm font-extrabold" style="color:{text_main}">&lt; 5 min</p>
-                <p class="text-[10px]" style="color:{text_muted}">Resposta</p>
+                <p class="text-[10px]" style="color:{text_muted}">Resposta média</p>
               </div>
               <div>
                 <p class="text-sm font-extrabold" style="color:{text_main}">4.9 ★</p>
-                <p class="text-[10px]" style="color:{text_muted}">Avaliação</p>
+                <p class="text-[10px]" style="color:{text_muted}">Avaliações</p>
               </div>
               <div>
                 <p class="text-sm font-extrabold" style="color:{text_main}">100%</p>
-                <p class="text-[10px]" style="color:{text_muted}">Personalizado</p>
+                <p class="text-[10px]" style="color:{text_muted}">Consultivo</p>
               </div>
             </div>
           </div>
@@ -1047,12 +1091,22 @@ def _render_landing_page_html(
   <style>
     body {{ font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; background: {bg_page}; color: {text_main}; }}
     h1, h2, .font-display {{ font-family: {heading_font}; }}
+    @keyframes waPulse {{
+      0%, 100% {{ box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55); }}
+      70% {{ box-shadow: 0 0 0 14px rgba(22, 163, 74, 0); }}
+    }}
+    .wa-float-btn {{ animation: waPulse 2.4s infinite; }}
   </style>
 </head>
 <body class="antialiased pb-20 sm:pb-0">
-  {top_ribbon}
+  <!-- Barra Discreta de Demonstração -->
+  <div class="border-b px-4 py-2 text-center text-[11px] font-medium"
+       style="background:{primary}14;border-color:{border_col};color:{text_main}">
+    <span class="font-bold uppercase tracking-wider" style="color:{primary}">Modelo Demonstrativo de Potencial</span>
+    <span style="color:{text_muted}"> · Prévia interativa (WhatsApp flutuante, formulário e vitrine Instagram) que será personalizada com fotos e dados reais da {esc(req.client_name)}.</span>
+  </div>
 
-  <!-- Navbar Glass -->
+  <!-- Header Minimalista Focado em Conversão -->
   <header class="sticky top-0 z-40 backdrop-blur-xl border-b" style="background:{bg_page}d9;border-color:{border_col}">
     <div class="max-w-6xl mx-auto px-5 py-3.5 flex items-center justify-between gap-4">
       <div class="flex items-center gap-3">
@@ -1062,17 +1116,21 @@ def _render_landing_page_html(
           <span class="text-[11px]" style="color:{text_muted}">{esc(req.niche)}{city_badge}</span>
         </div>
       </div>
-      <nav class="hidden md:flex items-center gap-6 text-xs font-medium" style="color:{text_muted}">
-        <a href="#diferenciais" class="hover:opacity-80">Diferenciais</a>
-        <a href="#como-funciona" class="hover:opacity-80">Como Funciona</a>
-        <a href="#depoimentos" class="hover:opacity-80">Avaliações</a>
-        <a href="#faq" class="hover:opacity-80">Dúvidas</a>
-      </nav>
-      <a href="{esc(wa_url)}" target="_blank" rel="noopener"
-         class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-lg transition hover:scale-[1.02]"
-         style="background:{primary}">
-        {esc(copy_data.hero_cta)}
-      </a>
+      <div class="flex items-center gap-2.5">
+        <a href="{esc(ig_url)}" target="_blank" rel="noopener"
+           class="hidden sm:inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition hover:opacity-80"
+           style="border-color:{border_col};background:{bg_card};color:{text_main}">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>
+          </svg>
+          {esc(ig_handle)}
+        </a>
+        <a href="{esc(wa_url)}" target="_blank" rel="noopener"
+           class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-lg transition hover:scale-[1.02]"
+           style="background:{primary}">
+          {esc(copy_data.hero_cta)}
+        </a>
+      </div>
     </div>
   </header>
 
@@ -1082,35 +1140,46 @@ def _render_landing_page_html(
          style="background: radial-gradient(circle, {primary}, transparent 70%);"></div>
     <div class="relative max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
       <div class="lg:col-span-7 space-y-6">
-        <span class="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold border"
-              style="background:{primary}15;color:{primary};border-color:{primary}40">
-          ★ {esc(copy_data.hero_badge)}
-        </span>
+        <p class="text-xs font-bold uppercase tracking-[0.2em]" style="color:{primary}">
+          {esc(copy_data.hero_badge)}
+        </p>
         <h1 class="text-3xl sm:text-5xl lg:text-[52px] font-extrabold tracking-tight leading-[1.12]">
           {esc(copy_data.hero_headline)}
         </h1>
         <p class="text-base sm:text-lg leading-relaxed max-w-2xl" style="color:{text_muted}">
           {esc(copy_data.hero_subheadline)}
         </p>
-        <div class="flex flex-wrap items-center gap-3 pt-1">
-          <a href="{esc(wa_url)}" target="_blank" rel="noopener"
-             class="inline-flex items-center justify-center rounded-xl px-7 py-4 text-sm sm:text-base font-bold text-white shadow-2xl transition hover:scale-[1.02]"
-             style="background:linear-gradient(135deg, {primary}, {primary}dd)">
-            {esc(copy_data.hero_cta)} &rarr;
-          </a>
-          <a href="#como-funciona"
-             class="inline-flex items-center justify-center rounded-xl px-6 py-4 text-sm font-semibold border transition hover:opacity-80"
-             style="border-color:{border_col};background:{bg_card};color:{text_main}">
-            Entender o atendimento
-          </a>
-        </div>
-        <div class="flex flex-wrap items-center gap-4 pt-2 text-xs" style="color:{text_muted}">
-          <div class="flex -space-x-2">
-            <span class="w-7 h-7 rounded-full border-2 flex items-center justify-center text-[10px] font-bold text-white" style="background:{primary};border-color:{bg_page}">MS</span>
-            <span class="w-7 h-7 rounded-full border-2 flex items-center justify-center text-[10px] font-bold text-white bg-emerald-600" style="border-color:{bg_page}">RM</span>
-            <span class="w-7 h-7 rounded-full border-2 flex items-center justify-center text-[10px] font-bold text-white bg-amber-600" style="border-color:{bg_page}">CF</span>
+        <div class="space-y-2.5 pt-1">
+          <div class="flex flex-wrap items-center gap-3">
+            <a href="{esc(wa_url)}" target="_blank" rel="noopener"
+               class="inline-flex items-center justify-center rounded-xl px-7 py-4 text-sm sm:text-base font-bold text-white shadow-2xl transition hover:scale-[1.02]"
+               style="background:linear-gradient(135deg, {primary}, {primary}dd)">
+              {esc(copy_data.hero_cta)} &rarr;
+            </a>
+            <a href="#instagram"
+               class="inline-flex items-center justify-center gap-2 rounded-xl px-6 py-4 text-sm font-semibold border transition hover:opacity-80"
+               style="border-color:{border_col};background:{bg_card};color:{text_main}">
+              Ver Instagram &amp; Portfólio
+            </a>
           </div>
-          <span><strong style="color:{text_main}">4.9/5 estrelas</strong> · Atendimento ágil pelo WhatsApp</span>
+          <p class="text-xs" style="color:{text_muted}">
+            ✓ Sem compromisso · Resposta rápida em horário comercial · Atendimento humanizado
+          </p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-4 pt-4 border-t max-w-lg" style="border-color:{border_col}">
+          <div>
+            <p class="text-lg font-extrabold" style="color:{text_main}">4.9 ★</p>
+            <p class="text-[11px]" style="color:{text_muted}">Satisfação média</p>
+          </div>
+          <div>
+            <p class="text-lg font-extrabold" style="color:{text_main}">&lt; 5 min</p>
+            <p class="text-[11px]" style="color:{text_muted}">Atendimento WhatsApp</p>
+          </div>
+          <div>
+            <p class="text-lg font-extrabold" style="color:{text_main}">+Conversão</p>
+            <p class="text-[11px]" style="color:{text_muted}">Foco 100% em vendas</p>
+          </div>
         </div>
       </div>
 
@@ -1120,21 +1189,50 @@ def _render_landing_page_html(
     </div>
   </section>
 
-  <!-- Diferenciais -->
+  <!-- Bento Grid de Diferenciais -->
   <section id="diferenciais" class="py-16 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
     <div class="max-w-6xl mx-auto">
       <div class="max-w-2xl mb-10">
         <span class="text-xs font-bold uppercase tracking-widest" style="color:{primary}">Diferenciais Exclusivos</span>
         <h2 class="text-2xl sm:text-4xl font-bold mt-2 tracking-tight">Por que escolher a {esc(req.client_name)}</h2>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {benefits_html}
       </div>
     </div>
   </section>
 
+  <!-- Vitrine Instagram Integrada (Demonstração) -->
+  <section id="instagram" class="py-16 px-5 border-t" style="border-color:{border_col}">
+    <div class="max-w-6xl mx-auto space-y-8">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <span class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest" style="color:{primary}">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="2" y="2" width="20" height="20" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1112.63 8 4 4 0 0116 11.37z"/><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"/>
+            </svg>
+            Instagram Integrado (Demonstração)
+          </span>
+          <h2 class="text-2xl sm:text-4xl font-bold mt-2">Acompanhe nosso trabalho no Instagram {esc(ig_handle)}</h2>
+          <p class="text-sm mt-2 max-w-2xl" style="color:{text_muted}">
+            Conectamos seu feed oficial na página para o visitante comprovar resultados reais, bastidores e autoridade antes mesmo de chamar no WhatsApp.
+          </p>
+        </div>
+        <a href="{esc(ig_url)}" target="_blank" rel="noopener"
+           class="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl px-5 py-3 text-xs sm:text-sm font-bold text-white shadow-lg transition hover:opacity-90"
+           style="background:linear-gradient(135deg, #f59e0b, #ec4899, #6366f1)">
+          Seguir {esc(ig_handle)} &rarr;
+        </a>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {ig_cards_html}
+      </div>
+    </div>
+  </section>
+
   <!-- Comparativo Exclusivo -->
-  <section class="py-16 px-5 border-t" style="border-color:{border_col}">
+  <section class="py-16 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
     <div class="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
       <div class="rounded-2xl p-6 border" style="background:{bg_card};border-color:{border_col}">
         <p class="text-xs font-bold uppercase tracking-wider text-rose-400 mb-4">✕ O que você evita aqui</p>
@@ -1156,7 +1254,7 @@ def _render_landing_page_html(
   </section>
 
   <!-- Passo a Passo -->
-  <section id="como-funciona" class="py-16 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
+  <section id="como-funciona" class="py-16 px-5 border-t" style="border-color:{border_col}">
     <div class="max-w-6xl mx-auto">
       <div class="text-center max-w-2xl mx-auto mb-10">
         <span class="text-xs font-bold uppercase tracking-widest" style="color:{primary}">Sem Burocracia</span>
@@ -1169,7 +1267,7 @@ def _render_landing_page_html(
   </section>
 
   <!-- Prova Social -->
-  <section id="depoimentos" class="py-16 px-5 border-t" style="border-color:{border_col}">
+  <section id="depoimentos" class="py-16 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
     <div class="max-w-6xl mx-auto">
       <div class="text-center max-w-2xl mx-auto mb-10">
         <span class="text-xs font-bold uppercase tracking-widest" style="color:{primary}">Prova Social</span>
@@ -1182,7 +1280,7 @@ def _render_landing_page_html(
   </section>
 
   <!-- FAQ -->
-  <section id="faq" class="py-16 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
+  <section id="faq" class="py-16 px-5 border-t" style="border-color:{border_col}">
     <div class="max-w-3xl mx-auto">
       <div class="text-center mb-8">
         <span class="text-xs font-bold uppercase tracking-widest" style="color:{primary}">Tire suas dúvidas</span>
@@ -1195,36 +1293,45 @@ def _render_landing_page_html(
   </section>
 
   <!-- CTA Final -->
-  <section class="py-16 px-5 border-t" style="border-color:{border_col}">
+  <section class="py-16 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
     <div class="max-w-4xl mx-auto rounded-3xl p-8 sm:p-14 text-center border relative overflow-hidden"
          style="background:linear-gradient(135deg, {primary}26, {bg_card});border-color:{primary}55">
       <h2 class="text-2xl sm:text-4xl font-bold mb-4">Pronto para falar com a {esc(req.client_name)}?</h2>
       <p class="text-sm sm:text-base mb-8 max-w-xl mx-auto" style="color:{text_muted}">
-        Clique no botão abaixo e receba atendimento prioritário agora mesmo pelo WhatsApp.
+        Clique no botão abaixo e receba atendimento prioritário agora mesmo pelo WhatsApp, ou acompanhe novidades no {esc(ig_handle)}.
       </p>
-      <a href="{esc(wa_url)}" target="_blank" rel="noopener"
-         class="inline-flex items-center justify-center rounded-xl px-8 py-4 text-base font-bold text-white shadow-2xl transition hover:scale-[1.03]"
-         style="background:{primary}">
-        {esc(copy_data.hero_cta)} &rarr;
-      </a>
+      <div class="flex flex-wrap items-center justify-center gap-3">
+        <a href="{esc(wa_url)}" target="_blank" rel="noopener"
+           class="inline-flex items-center justify-center rounded-xl px-8 py-4 text-base font-bold text-white shadow-2xl transition hover:scale-[1.03]"
+           style="background:{primary}">
+          {esc(copy_data.hero_cta)} &rarr;
+        </a>
+        <a href="{esc(ig_url)}" target="_blank" rel="noopener"
+           class="inline-flex items-center justify-center rounded-xl border px-6 py-4 text-sm font-semibold transition hover:opacity-85"
+           style="border-color:{border_col};background:{bg_card};color:{text_main}">
+          Ver Instagram {esc(ig_handle)}
+        </a>
+      </div>
     </div>
   </section>
 
-  <footer class="border-t py-8 px-5 text-center text-xs" style="border-color:{border_col};color:{text_muted}">
-    © {datetime.datetime.now().year} {esc(req.client_name)} · {esc(req.niche)}{city_badge} · Página demonstrativa exclusiva.
+  <footer class="border-t py-8 px-5 text-center text-xs space-y-1.5" style="border-color:{border_col};color:{text_muted}">
+    <p>© {datetime.datetime.now().year} {esc(req.client_name)} · {esc(req.niche)}{city_badge} · Instagram: {esc(ig_handle)}</p>
+    <p class="opacity-75">Protótipo demonstrativo de alto impacto para visualização do potencial comercial.</p>
   </footer>
 
-  <!-- Botão Flutuante WhatsApp -->
-  <a href="{esc(wa_url)}" target="_blank" rel="noopener" aria-label="Falar no WhatsApp"
-     class="hidden sm:flex fixed bottom-6 right-6 z-50 h-14 w-14 rounded-full items-center justify-center text-white shadow-2xl transition hover:scale-110"
+  <!-- Botão Flutuante do WhatsApp (Visível em Desktop e Celular) -->
+  <a href="{esc(wa_url)}" target="_blank" rel="noopener" aria-label="Falar no WhatsApp agora"
+     class="wa-float-btn fixed bottom-20 sm:bottom-6 right-5 z-50 inline-flex items-center gap-2.5 rounded-full py-3 px-4 sm:px-5 text-white shadow-2xl transition hover:scale-105"
      style="background:#16a34a">
-    <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24"><path d="M20.52 3.48A11.86 11.86 0 0012.06 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.15 1.6 5.96L0 24l6.33-1.66a11.86 11.86 0 005.73 1.46h.01c6.56 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42zM12.07 21.8h-.01a9.86 9.86 0 01-5.03-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.87 9.87 0 01-1.51-5.26c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.12 1.03 6.99 2.9a9.83 9.83 0 012.9 6.99c0 5.45-4.44 9.9-9.88 9.9zm5.42-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.05 1.03-1.05 2.5 0 1.48 1.08 2.9 1.23 3.1.15.2 2.12 3.24 5.14 4.54.72.31 1.28.5 1.72.64.72.23 1.38.2 1.9.12.58-.09 1.76-.72 2.01-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35z"/></svg>
+    <svg class="w-6 h-6 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M20.52 3.48A11.86 11.86 0 0012.06 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.15 1.6 5.96L0 24l6.33-1.66a11.86 11.86 0 005.73 1.46h.01c6.56 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42zM12.07 21.8h-.01a9.86 9.86 0 01-5.03-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.87 9.87 0 01-1.51-5.26c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.12 1.03 6.99 2.9a9.83 9.83 0 012.9 6.99c0 5.45-4.44 9.9-9.88 9.9zm5.42-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.05 1.03-1.05 2.5 0 1.48 1.08 2.9 1.23 3.1.15.2 2.12 3.24 5.14 4.54.72.31 1.28.5 1.72.64.72.23 1.38.2 1.9.12.58-.09 1.76-.72 2.01-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35z"/></svg>
+    <span class="text-xs font-bold whitespace-nowrap">Chamar no WhatsApp</span>
   </a>
 
   <!-- Barra Fixa Mobile -->
-  <div class="sm:hidden fixed bottom-0 inset-x-0 z-50 p-3 border-t backdrop-blur-lg" style="background:{bg_page}ee;border-color:{border_col}">
+  <div class="sm:hidden fixed bottom-0 inset-x-0 z-40 p-3 border-t backdrop-blur-lg flex items-center gap-2" style="background:{bg_page}ee;border-color:{border_col}">
     <a href="{esc(wa_url)}" target="_blank" rel="noopener"
-       class="block w-full text-center rounded-xl py-3.5 text-sm font-bold text-white shadow-xl"
+       class="flex-1 text-center rounded-xl py-3 text-sm font-bold text-white shadow-xl"
        style="background:{primary}">
       {esc(copy_data.hero_cta)}
     </a>
@@ -1249,11 +1356,92 @@ def _render_landing_page_html(
 </html>"""
 
 
+def _build_client_conversion_guide(
+    req: LandingPageGenerateRequest,
+    offer: str,
+    ig_handle: str,
+) -> tuple[str, list[dict[str, str]], str]:
+    why_sells = (
+        f"Diferente de um site comum cheio de menus ou de mandar tráfego pago direto para o perfil do Instagram "
+        f"(onde o cliente se distrai com dezenas de outros posts), uma Landing Page profissional conduz 100% da atenção "
+        f"do visitante interessado em {offer} até o clique no WhatsApp da {req.client_name}. "
+        "Na prática, páginas estruturadas com essa arquitetura convertem de 2x a 4x mais visitantes em orçamentos reais, "
+        "fazendo o mesmo investimento em Google Ads ou Meta Ads gerar muito mais vendas."
+    )
+
+    elements = [
+        {
+            "element": "1. Dobra Inicial (Headline + Proposta em 5 segundos)",
+            "what_it_is": "O título principal, subtítulo e botão logo que a página abre — antes de qualquer rolagem.",
+            "how_it_converts": (
+                f"Quem clica em um anúncio decide em menos de 5 segundos se fica ou sai. Uma chamada clara para {offer} "
+                "com prova social rápida (4.9★ e tempo de resposta) prende a atenção do cliente certo e evita cliques desperdiçados."
+            ),
+        },
+        {
+            "element": "2. Formulário VIP de Pré-Qualificação no Topo",
+            "what_it_is": "Caixinha interativa onde o visitante informa Nome, WhatsApp e o que procura antes de ir para a conversa.",
+            "how_it_converts": (
+                "Filtra curiosos e faz o lead chegar no seu WhatsApp já com a mensagem preenchida e sabendo exatamente qual "
+                "serviço/produto deseja, facilitando e agilizando o fechamento da sua equipe."
+            ),
+        },
+        {
+            "element": "3. Botão Flutuante do WhatsApp + Barra Fixa no Celular",
+            "what_it_is": "Botão verde visível no canto da tela o tempo inteiro (no computador e no celular) acompanhando a leitura.",
+            "how_it_converts": (
+                "Muitos clientes decidem chamar no meio da página, enquanto leem um benefício ou dúvida. Como o botão está sempre "
+                "a um toque de distância, você não perde vendas quentes por preguiça de rolar a tela de volta."
+            ),
+        },
+        {
+            "element": f"4. Vitrine Integrada do Instagram ({ig_handle})",
+            "what_it_is": "Bloco visual que exibe posts em destaque e leva direto para o Instagram oficial da empresa.",
+            "how_it_converts": (
+                "Clientes que vêm do Google Ads costumam checar se a marca é real e ativa antes de comprar. Mostrar o Instagram "
+                "na própria página transmite credibilidade instantânea e ainda transforma visitantes em novos seguidores."
+            ),
+        },
+        {
+            "element": "5. Bento Grid de Diferenciais + Comparativo Exclusivo",
+            "what_it_is": "Cards visuais modernos mostrando os pontos fortes da empresa e o contraste contra atendimentos comuns.",
+            "how_it_converts": (
+                "Faz o cliente perceber valor e qualidade na marca antes de perguntar preço — evitando guerra de desconto contra concorrentes."
+            ),
+        },
+        {
+            "element": "6. Passo a Passo + Avaliações + FAQ Anti-Objeção",
+            "what_it_is": "Etapas claras do atendimento (01, 02, 03), depoimentos 5★ e respostas às principais dúvidas.",
+            "how_it_converts": (
+                "Quebra inseguranças (horários, pagamento, confiança, como funciona) para que o cliente chame no WhatsApp pronto para fechar."
+            ),
+        },
+    ]
+
+    wa_script = (
+        f"Olá! Preparei um *modelo demonstrativo exclusivo da nova Landing Page* para a *{req.client_name}* "
+        f"(com as cores da marca, vitrine para o {ig_handle} e botões inteligentes de conversão).\n\n"
+        f"⚠️ _Importante:_ Os números, textos e depoimentos dessa prévia são *ilustrativos* para você visualizar o potencial visual e comercial — quando aprovar, colocamos as fotos, avaliações e links reais da empresa.\n\n"
+        f"*Por que uma página assim faz a {req.client_name} vender muito mais?*\n"
+        f"Quando investimos em anúncios, mandar a pessoa direto para o perfil do Instagram ou um site comum faz muitos clientes se distraírem e irem embora. Essa página guia o cliente focado em *{offer}* do início ao fim até chamar no seu WhatsApp.\n\n"
+        f"*Para que serve cada item que coloquei no seu modelo:*\n"
+        f"1️⃣ *Dobra Principal + Micro-compromisso:* Logo nos primeiros 5 segundos o cliente já entende o seu diferencial e encontra um botão claro de ação.\n"
+        f"2️⃣ *Formulário VIP no Topo:* O interessado preenche Nome e Assunto e já abre o seu WhatsApp com a mensagem pronta — economiza tempo e filtra curiosos.\n"
+        f"3️⃣ *Botão Flutuante do WhatsApp (sempre visível):* Acompanha toda a rolagem no celular e no PC; na hora que o cliente decide falar com vocês, o botão está debaixo do dedo dele.\n"
+        f"4️⃣ *Vitrine Instagram ({ig_handle}):* Mostra estrutura, bastidores e prova que a empresa é sólida — traz confiança sem tirar a pessoa do funil de orçamento.\n"
+        f"5️⃣ *Diferenciais + Comparativo + FAQ:* Quebra as principais objeções antes mesmo do contato, valorizando o serviço para você fechar mais clientes com menos esforço.\n\n"
+        f"Abre a prévia no celular/computador e me diz o que achou desse visual para já prepararmos a versão oficial da *{req.client_name}*!"
+    )
+
+    return why_sells, elements, wa_script
+
+
 async def generate_landing_page_model(
     req: LandingPageGenerateRequest,
 ) -> LandingPageGenerateResponse:
     offer = req.offer.strip() or req.niche.strip() or "Atendimento Especializado"
     city_txt = f" em {req.city.strip()}" if req.city.strip() else ""
+    ig_handle, _ = _resolve_instagram(req.instagram_handle, req.client_name)
 
     copy_data = LandingPageSectionCopy(
         hero_badge=f"Especialista em {req.niche}{city_txt}",
@@ -1265,26 +1453,26 @@ async def generate_landing_page_model(
         hero_cta="Falar no WhatsApp Agora",
         benefits=[
             {
-                "title": "Atendimento Personalizado",
-                "desc": f"Avaliação individual para indicar a melhor solução em {offer.lower()} sem enrolação.",
+                "title": "Atendimento Consultivo Personalizado",
+                "desc": f"Avaliação individual para indicar a melhor opção em {offer.lower()}, entendendo exatamente o que você precisa.",
             },
             {
-                "title": "Agilidade no WhatsApp",
-                "desc": "Resposta rápida, agendamento descomplicado e suporte direto com nossa equipe.",
+                "title": "Agilidade Real no WhatsApp",
+                "desc": "Resposta rápida, orçamento claro e agendamento simples direto com nossa equipe.",
             },
             {
-                "title": "Qualidade Comprovada",
-                "desc": f"Referência em {req.niche.lower()} com foco em resultado real e acabamento impecável.",
+                "title": "Qualidade e Acabamento Comprovados",
+                "desc": f"Referência em {req.niche.lower()} com foco em resultado visível e satisfação.",
             },
             {
-                "title": "Transparência Total",
-                "desc": "Condições claras desde o primeiro contato, com orientação completa em cada etapa.",
+                "title": "Transparência do Início ao Fim",
+                "desc": "Sem letras miúdas ou surpresas — você acompanha prazos, valores e orientação completa em cada etapa.",
             },
         ],
         steps=[
-            {"title": "Toque no botão de WhatsApp", "desc": "Você inicia uma conversa direta com nossa equipe em segundos."},
+            {"title": "Toque no botão de WhatsApp", "desc": "Você inicia uma conversa direta com nossa equipe em poucos segundos."},
             {"title": "Entendimento da sua necessidade", "desc": "Fazemos uma triagem rápida e tiramos todas as suas dúvidas."},
-            {"title": "Atendimento & Resultado", "desc": f"Agendamos ou iniciamos seu atendimento na {req.client_name} com total suporte."},
+            {"title": "Atendimento & Resultado", "desc": f"Iniciamos ou agendamos seu atendimento na {req.client_name} com total suporte."},
         ],
         testimonials=[
             {"author": "Mariana S. · Cliente Verificada", "quote": f"Atendimento impecável da {req.client_name}! Desde o primeiro contato no WhatsApp me senti super segura."},
@@ -1342,11 +1530,15 @@ async def generate_landing_page_model(
             pass
 
     html_code = _render_landing_page_html(req, copy_data)
+    why_sells, elements, client_explanation_wa = _build_client_conversion_guide(
+        req,
+        offer,
+        ig_handle,
+    )
     whatsapp_pitch = (
-        f"Olá! Preparei um *modelo exclusivo de Landing Page* para a *{req.client_name}* "
-        f"já com a identidade visual da marca e foco em captação no WhatsApp.\n\n"
-        f"Estou te enviando o arquivo/prévia para você abrir no celular ou computador e aprovar. "
-        f"Se gostar da estrutura, já podemos colocar no ar com seu domínio!"
+        f"Olá! Preparei um *modelo demonstrativo exclusivo da nova Landing Page* para a *{req.client_name}* "
+        f"com a identidade da marca, Instagram {ig_handle} integrado e botão flutuante do WhatsApp.\n\n"
+        f"Veja a prévia interativa (no celular ou computador) e me diga o que achou!"
     )
 
     return LandingPageGenerateResponse(
@@ -1355,5 +1547,8 @@ async def generate_landing_page_model(
         copy=copy_data,
         html_code=html_code,
         whatsapp_pitch=whatsapp_pitch,
+        why_landing_page_sells=why_sells,
+        element_explanations=elements,
+        client_explanation_whatsapp=client_explanation_wa,
     )
 

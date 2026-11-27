@@ -1,9 +1,11 @@
 import {
+  AtSign,
   Check,
   Code2,
   Copy,
   Download,
   ExternalLink,
+  FileText,
   Monitor,
   Smartphone,
   Sparkles,
@@ -46,6 +48,7 @@ export function LandingPageBuilderTab({
   const [offer, setOffer] = useState('')
   const [targetAudience, setTargetAudience] = useState('')
   const [whatsappNumber, setWhatsappNumber] = useState('')
+  const [instagramHandle, setInstagramHandle] = useState('')
   const [primaryColor, setPrimaryColor] = useState(
     selectedClient?.brand_colors.primary || '#3b82f6',
   )
@@ -60,6 +63,7 @@ export function LandingPageBuilderTab({
   const [generating, setGenerating] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState<LandingPageGenerateResult | null>(null)
+  const [previewTab, setPreviewTab] = useState<'preview' | 'guide'>('preview')
   const [viewportMode, setViewportMode] = useState<'desktop' | 'mobile'>('desktop')
   const [copiedHtml, setCopiedHtml] = useState(false)
   const [copiedPitch, setCopiedPitch] = useState(false)
@@ -90,6 +94,7 @@ export function LandingPageBuilderTab({
         offer: offer.trim(),
         target_audience: targetAudience.trim(),
         whatsapp_number: whatsappNumber.trim(),
+        instagram_handle: instagramHandle.trim(),
         primary_color: primaryColor,
         secondary_color: secondaryColor,
         accent_color: '#f4f4f5',
@@ -138,11 +143,12 @@ export function LandingPageBuilderTab({
     setTimeout(() => setCopiedHtml(false), 2000)
   }
 
-  const handleCopyPitch = async () => {
-    if (!result?.whatsapp_pitch) return
-    await navigator.clipboard.writeText(result.whatsapp_pitch)
+  const handleCopyClientExplanation = async () => {
+    const text = result?.client_explanation_whatsapp || result?.whatsapp_pitch
+    if (!text) return
+    await navigator.clipboard.writeText(text)
     setCopiedPitch(true)
-    setTimeout(() => setCopiedPitch(false), 2000)
+    setTimeout(() => setCopiedPitch(false), 2200)
   }
 
   return (
@@ -153,7 +159,7 @@ export function LandingPageBuilderTab({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-400">
               <Sparkles className="h-3.5 w-3.5" />
-              Gerador de Modelo de LP
+              Protótipo CRO + Dossiê
             </div>
             {clients.length > 0 && (
               <select
@@ -223,7 +229,7 @@ export function LandingPageBuilderTab({
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="mb-1 block text-[11px] text-zinc-400">
-                  WhatsApp (Botão CTA)
+                  WhatsApp (Botão Flutuante)
                 </label>
                 <input
                   type="text"
@@ -233,6 +239,22 @@ export function LandingPageBuilderTab({
                   className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600"
                 />
               </div>
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-[11px] text-zinc-400">
+                  <AtSign className="h-3 w-3 text-pink-400" />
+                  Instagram (@perfil)
+                </label>
+                <input
+                  type="text"
+                  value={instagramHandle}
+                  onChange={(e) => setInstagramHandle(e.target.value)}
+                  placeholder="@suaempresa"
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="mb-1 block text-[11px] text-zinc-400">
                   Público-alvo
@@ -245,19 +267,18 @@ export function LandingPageBuilderTab({
                   className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600"
                 />
               </div>
-            </div>
-
-            <div>
-              <label className="mb-1 block text-[11px] text-zinc-400">
-                Foto de Destaque Hero (opcional — vazio exibe Formulário VIP)
-              </label>
-              <input
-                type="text"
-                value={heroImageUrl}
-                onChange={(e) => setHeroImageUrl(e.target.value)}
-                placeholder="https://... (deixe vazio p/ card interativo de WhatsApp)"
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600"
-              />
+              <div>
+                <label className="mb-1 block text-[11px] text-zinc-400">
+                  Foto Hero (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={heroImageUrl}
+                  onChange={(e) => setHeroImageUrl(e.target.value)}
+                  placeholder="https://... (ou vazio p/ Form)"
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600"
+                />
+              </div>
             </div>
 
             <div>
@@ -331,7 +352,7 @@ export function LandingPageBuilderTab({
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
             >
               <Wand2 className="h-3.5 w-3.5" />
-              {generating ? 'Montando Landing Page...' : 'Gerar Modelo de Landing Page'}
+              {generating ? 'Montando Protótipo & Explicação...' : 'Gerar Modelo + Texto Explicativo'}
             </button>
           </div>
         </div>
@@ -339,7 +360,7 @@ export function LandingPageBuilderTab({
         {result && (
           <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4 space-y-3">
             <p className="text-xs font-semibold text-zinc-200">
-              Enviar para Aprovação do Cliente
+              Enviar Protótipo &amp; Explicação p/ Cliente
             </p>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -360,35 +381,35 @@ export function LandingPageBuilderTab({
               </button>
               <button
                 type="button"
-                onClick={() => void handleCopyHtml()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-[11px] text-zinc-200 hover:bg-zinc-800"
+                onClick={() => void handleCopyClientExplanation()}
+                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-blue-500/40 bg-blue-500/15 px-3 py-2 text-xs font-medium text-blue-200 hover:bg-blue-500/25"
               >
-                {copiedHtml ? (
+                {copiedPitch ? (
                   <>
-                    <Check className="h-3 w-3 text-emerald-400" />
-                    HTML Copiado!
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
+                    Explicação Completa Copiada! (Cole no WhatsApp)
                   </>
                 ) : (
                   <>
-                    <Code2 className="h-3 w-3 text-blue-400" />
-                    Copiar Código
+                    <Copy className="h-3.5 w-3.5 text-blue-400" />
+                    Copiar Explicação Completa p/ Enviar no WhatsApp
                   </>
                 )}
               </button>
               <button
                 type="button"
-                onClick={() => void handleCopyPitch()}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-[11px] text-zinc-200 hover:bg-zinc-800"
+                onClick={() => void handleCopyHtml()}
+                className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-[11px] text-zinc-300 hover:bg-zinc-800"
               >
-                {copiedPitch ? (
+                {copiedHtml ? (
                   <>
                     <Check className="h-3 w-3 text-emerald-400" />
-                    Texto Copiado!
+                    Código HTML Copiado!
                   </>
                 ) : (
                   <>
-                    <Copy className="h-3 w-3 text-blue-400" />
-                    Texto WhatsApp
+                    <Code2 className="h-3 w-3 text-zinc-400" />
+                    Copiar Código HTML Puro
                   </>
                 )}
               </button>
@@ -397,63 +418,169 @@ export function LandingPageBuilderTab({
         )}
       </div>
 
-      {/* Direita: Preview Interativo ao Vivo */}
+      {/* Direita: Preview Interativo + Guia Explicativo de Conversão */}
       <div className="lg:col-span-8">
-        <div className="flex h-full min-h-[640px] flex-col overflow-hidden rounded-xl border border-zinc-800/90 bg-[#111114]">
-          <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-2.5">
-            <span className="text-xs font-medium text-zinc-300">
-              Prévia Interativa da Landing Page
-            </span>
+        <div className="flex h-full min-h-[680px] flex-col overflow-hidden rounded-xl border border-zinc-800/90 bg-[#111114]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 px-4 py-2.5">
             <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 p-1">
               <button
                 type="button"
-                onClick={() => setViewportMode('desktop')}
-                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] ${
-                  viewportMode === 'desktop'
+                onClick={() => setPreviewTab('preview')}
+                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium ${
+                  previewTab === 'preview'
                     ? 'bg-zinc-800 text-zinc-100'
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                <Monitor className="h-3 w-3" />
-                Desktop
+                <Monitor className="h-3 w-3 text-blue-400" />
+                Prévia da Landing Page
               </button>
               <button
                 type="button"
-                onClick={() => setViewportMode('mobile')}
-                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] ${
-                  viewportMode === 'mobile'
+                onClick={() => setPreviewTab('guide')}
+                className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium ${
+                  previewTab === 'guide'
                     ? 'bg-zinc-800 text-zinc-100'
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
-                <Smartphone className="h-3 w-3" />
-                Celular
+                <FileText className="h-3 w-3 text-emerald-400" />
+                Explicação p/ Cliente (Por que Vende Mais)
               </button>
             </div>
-          </div>
 
-          <div className="flex flex-1 items-center justify-center bg-[#09090b] p-4">
-            {result?.html_code ? (
-              <iframe
-                title="Preview Landing Page"
-                srcDoc={result.html_code}
-                sandbox="allow-scripts allow-popups"
-                className={`h-[620px] rounded-xl border border-zinc-800 bg-white transition-all duration-200 ${
-                  viewportMode === 'mobile' ? 'w-[390px]' : 'w-full'
-                }`}
-              />
-            ) : (
-              <div className="max-w-md text-center space-y-2 px-4">
-                <p className="text-sm font-medium text-zinc-200">
-                  Pronto para gerar um modelo de Landing Page profissional
-                </p>
-                <p className="text-xs text-zinc-500">
-                  Preencha os dados ao lado (ou selecione um cliente já cadastrado) e clique em{' '}
-                  <strong className="text-zinc-300">Gerar Modelo de Landing Page</strong> para visualizar no Desktop/Celular e baixar o arquivo .HTML para enviar ao cliente.
-                </p>
+            {previewTab === 'preview' && (
+              <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900 p-1">
+                <button
+                  type="button"
+                  onClick={() => setViewportMode('desktop')}
+                  className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] ${
+                    viewportMode === 'desktop'
+                      ? 'bg-zinc-800 text-zinc-100'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Monitor className="h-3 w-3" />
+                  Desktop
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewportMode('mobile')}
+                  className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] ${
+                    viewportMode === 'mobile'
+                      ? 'bg-zinc-800 text-zinc-100'
+                      : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <Smartphone className="h-3 w-3" />
+                  Celular
+                </button>
               </div>
             )}
           </div>
+
+          {previewTab === 'preview' ? (
+            <div className="flex flex-1 items-center justify-center bg-[#09090b] p-4">
+              {result?.html_code ? (
+                <iframe
+                  title="Preview Landing Page"
+                  srcDoc={result.html_code}
+                  sandbox="allow-scripts allow-popups allow-forms"
+                  className={`h-[640px] rounded-xl border border-zinc-800 bg-white transition-all duration-200 ${
+                    viewportMode === 'mobile' ? 'w-[390px]' : 'w-full'
+                  }`}
+                />
+              ) : (
+                <div className="max-w-md text-center space-y-2 px-4">
+                  <p className="text-sm font-medium text-zinc-200">
+                    Pronto para gerar um protótipo demonstrativo de alto impacto
+                  </p>
+                  <p className="text-xs text-zinc-500">
+                    Inclui <strong className="text-zinc-300">Vitrine Instagram</strong>,{' '}
+                    <strong className="text-zinc-300">Botão Flutuante do WhatsApp</strong>, Bento Grid de diferenciais e o{' '}
+                    <strong className="text-zinc-300">Texto Explicativo completo</strong> para mandar pro seu cliente.
+                  </p>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex-1 overflow-y-auto bg-[#09090b] p-6 space-y-5">
+              {result ? (
+                <>
+                  <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-sm font-semibold text-emerald-300">
+                        Por que uma Landing Page assim vende de 2x a 4x mais?
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyClientExplanation()}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-500"
+                      >
+                        <Copy className="h-3 w-3" />
+                        {copiedPitch ? 'Copiado!' : 'Copiar Tudo p/ WhatsApp'}
+                      </button>
+                    </div>
+                    <p className="text-xs leading-relaxed text-zinc-300">
+                      {result.why_landing_page_sells}
+                    </p>
+                  </div>
+
+                  <div className="space-y-3">
+                    <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                      Explicação de Cada Botão e Bloco da Página (Para enviar ao cliente)
+                    </h4>
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      {(result.element_explanations ?? []).map((item, idx) => (
+                        <div
+                          key={idx}
+                          className="rounded-xl border border-zinc-800 bg-[#111114] p-4 space-y-2"
+                        >
+                          <p className="text-xs font-semibold text-blue-300">
+                            {item.element}
+                          </p>
+                          <p className="text-[11px] text-zinc-400">
+                            <strong className="text-zinc-200">Para que serve:</strong>{' '}
+                            {item.what_it_is}
+                          </p>
+                          <p className="text-[11px] text-emerald-300/90">
+                            <strong className="text-emerald-300">Como converte mais:</strong>{' '}
+                            {item.how_it_converts}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {result.client_explanation_whatsapp && (
+                    <div className="rounded-xl border border-zinc-800 bg-[#111114] p-4 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-zinc-300">
+                          Mensagem Pronta para Mandar no WhatsApp do Cliente
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyClientExplanation()}
+                          className="text-[11px] text-blue-400 hover:underline"
+                        >
+                          {copiedPitch ? '✓ Copiada' : 'Copiar texto'}
+                        </button>
+                      </div>
+                      <pre className="whitespace-pre-wrap rounded-lg border border-zinc-800/80 bg-zinc-950 p-3.5 font-sans text-xs leading-relaxed text-zinc-300">
+                        {result.client_explanation_whatsapp}
+                      </pre>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="flex h-full items-center justify-center text-center">
+                  <p className="max-w-sm text-xs text-zinc-500">
+                    Clique primeiro em <strong className="text-zinc-300">Gerar Modelo + Texto Explicativo</strong> para montar a página e o roteiro consultivo completo deste cliente.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

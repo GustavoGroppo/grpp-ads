@@ -300,6 +300,13 @@ export interface LandingPageGenerateResult {
   }
   html_code: string
   whatsapp_pitch: string
+  why_landing_page_sells?: string
+  element_explanations?: Array<{
+    element: string
+    what_it_is: string
+    how_it_converts: string
+  }>
+  client_explanation_whatsapp?: string
 }
 
 export interface AdGroupPlan {

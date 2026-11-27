@@ -148,7 +148,7 @@ export interface ClientReport {
 }
 
 export type CreativeType = 'image' | 'video'
-export type CreativeFormat = 'feed' | 'stories_reels'
+export type CreativeFormat = 'feed' | 'portrait_4_5' | 'stories_reels'
 
 export interface ReelsScene {
   time_range: string
@@ -157,12 +157,23 @@ export interface ReelsScene {
   on_screen_text: string
 }
 
-export type PhotoStylePreset = 'studio' | 'environment' | 'macro' | 'specialist'
+export type ImageProvider = 'auto' | 'gemini' | 'openai' | 'fal'
+
+export type PhotoStylePreset =
+  | 'studio'
+  | 'environment'
+  | 'specialist'
+  | 'product'
+  | 'macro'
+  | 'lifestyle'
+  | 'tech'
+  | 'before_after'
 
 export interface PhotoGenerateResult {
   configured: boolean
   provider: string
   data_url: string
+  images?: string[]
   prompt_used: string
   error: string
 }
@@ -336,8 +347,11 @@ export interface SystemHealthStatus {
   services: {
     supabase_configured: boolean
     gemini_configured: boolean
+    openai_configured?: boolean
+    fal_configured?: boolean
     google_places_configured: boolean
     pexels_configured?: boolean
+    unsplash_configured?: boolean
   }
 }
 

@@ -197,21 +197,29 @@ export const creativesService = {
     niche: string
     topic: string
     visual_prompt: string
+    primary_color: string
+    provider: 'auto' | 'gemini' | 'openai' | 'fal'
     style_preset: PhotoStylePreset
+    lighting: string
+    lens: string
+    color_mood: string
     format: CreativeFormat
+    variations: number
+    enhance_with_ai: boolean
   }): Promise<PhotoGenerateResult> {
     try {
       const response = await fetch(`${API_BASE_URL}/api/creatives/generate-photo`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
-        signal: AbortSignal.timeout(45000),
+        signal: AbortSignal.timeout(90000),
       })
       if (!response.ok) {
         return {
           configured: false,
           provider: '',
           data_url: '',
+          images: [],
           prompt_used: params.visual_prompt,
           error: `Erro HTTP ${response.status} ao gerar foto.`,
         }
@@ -222,6 +230,7 @@ export const creativesService = {
         configured: false,
         provider: '',
         data_url: '',
+        images: [],
         prompt_used: params.visual_prompt,
         error: 'Backend Python offline. Inicie o aplicativo ou servidor backend para gerar fotos por IA.',
       }

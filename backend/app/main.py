@@ -41,7 +41,10 @@ class EnvSaveRequest(BaseModel):
     supabase_anon_key: str = ""
     supabase_service_role_key: str = ""
     gemini_api_key: str = ""
+    openai_api_key: str = ""
+    fal_api_key: str = ""
     pexels_api_key: str = ""
+    unsplash_access_key: str = ""
     google_places_api_key: str = ""
     agency_name: str = ""
 
@@ -64,8 +67,11 @@ async def health_check() -> dict:
                 and (settings.supabase_service_role_key or supa_anon)
             ),
             "gemini_configured": bool(settings.gemini_api_key),
+            "openai_configured": bool(settings.openai_api_key),
+            "fal_configured": bool(settings.fal_api_key),
             "google_places_configured": bool(settings.google_places_api_key),
             "pexels_configured": bool(settings.pexels_api_key),
+            "unsplash_configured": bool(settings.unsplash_access_key),
         },
     }
 
@@ -88,8 +94,11 @@ async def get_public_config() -> dict:
             "supabase_configured": bool(supa_url and supa_anon),
             "supabase_service_role_configured": bool(settings.supabase_service_role_key),
             "gemini_configured": bool(settings.gemini_api_key),
+            "openai_configured": bool(settings.openai_api_key),
+            "fal_configured": bool(settings.fal_api_key),
             "google_places_configured": bool(settings.google_places_api_key),
             "pexels_configured": bool(settings.pexels_api_key),
+            "unsplash_configured": bool(settings.unsplash_access_key),
         },
     }
 
@@ -121,7 +130,10 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
         supa_anon = pick(payload.supabase_anon_key, "VITE_SUPABASE_ANON_KEY")
         supa_srv = pick(payload.supabase_service_role_key, "SUPABASE_SERVICE_ROLE_KEY")
         gemini_key = pick(payload.gemini_api_key, "GEMINI_API_KEY")
+        openai_key = pick(payload.openai_api_key, "OPENAI_API_KEY")
+        fal_key = pick(payload.fal_api_key, "FAL_API_KEY", "FAL_KEY")
         pexels_key = pick(payload.pexels_api_key, "PEXELS_API_KEY")
+        unsplash_key = pick(payload.unsplash_access_key, "UNSPLASH_ACCESS_KEY")
         places_key = pick(payload.google_places_api_key, "GOOGLE_PLACES_API_KEY")
         agency = pick(payload.agency_name, "AGENCY_NAME", default="Agency OS")
 
@@ -141,7 +153,12 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
             f"GEMINI_API_KEY={gemini_key}",
             f"GEMINI_MODEL={_clean_env_val(str(existing.get('GEMINI_MODEL') or 'gemini-2.5-flash'))}",
             f"GEMINI_IMAGE_MODEL={_clean_env_val(str(existing.get('GEMINI_IMAGE_MODEL') or 'imagen-3.0-generate-002'))}",
+            f"OPENAI_API_KEY={openai_key}",
+            f"OPENAI_IMAGE_MODEL={_clean_env_val(str(existing.get('OPENAI_IMAGE_MODEL') or 'gpt-image-1'))}",
+            f"FAL_API_KEY={fal_key}",
+            f"FAL_IMAGE_MODEL={_clean_env_val(str(existing.get('FAL_IMAGE_MODEL') or 'fal-ai/flux-pro/v1.1'))}",
             f"PEXELS_API_KEY={pexels_key}",
+            f"UNSPLASH_ACCESS_KEY={unsplash_key}",
             f"GOOGLE_PLACES_API_KEY={places_key}",
             f"AGENCY_NAME={agency}",
             "",
@@ -151,7 +168,10 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
         settings.supabase_url = supa_url
         settings.supabase_service_role_key = supa_srv
         settings.gemini_api_key = gemini_key
+        settings.openai_api_key = openai_key
+        settings.fal_api_key = fal_key
         settings.pexels_api_key = pexels_key
+        settings.unsplash_access_key = unsplash_key
         settings.google_places_api_key = places_key
         settings.agency_name = agency
 
@@ -165,8 +185,11 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
                 "supabase_configured": bool(supa_url and supa_anon),
                 "supabase_service_role_configured": bool(supa_srv),
                 "gemini_configured": bool(gemini_key),
+                "openai_configured": bool(openai_key),
+                "fal_configured": bool(fal_key),
                 "google_places_configured": bool(places_key),
                 "pexels_configured": bool(pexels_key),
+                "unsplash_configured": bool(unsplash_key),
             },
         }
     except Exception as exc:

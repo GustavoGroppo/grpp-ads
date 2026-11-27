@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import ipaddress
 import json
@@ -12,6 +13,19 @@ from pydantic import BaseModel
 
 from app.core.config import settings
 
+CreativeFormatType = Literal["feed", "portrait_4_5", "stories_reels"]
+ImageProviderType = Literal["auto", "gemini", "openai", "fal"]
+PhotoStyleType = Literal[
+    "studio",
+    "environment",
+    "specialist",
+    "product",
+    "macro",
+    "lifestyle",
+    "tech",
+    "before_after",
+]
+
 
 class CreativeGenerationRequest(BaseModel):
     client_name: str
@@ -21,7 +35,7 @@ class CreativeGenerationRequest(BaseModel):
     secondary_color: str = "#18181b"
     accent_color: str = "#f4f4f5"
     type: Literal["image", "video"] = "image"
-    format: Literal["feed", "stories_reels"] = "feed"
+    format: CreativeFormatType = "feed"
     objective: str = "Captação de Leads no WhatsApp"
     custom_topic: str = ""
 
@@ -36,7 +50,7 @@ class ReelsScene(BaseModel):
 class CreativeGenerationResponse(BaseModel):
     is_mock_ai: bool
     type: Literal["image", "video"]
-    format: Literal["feed", "stories_reels"]
+    format: CreativeFormatType
     headline: str
     subheadline: str
     cta_text: str
@@ -52,14 +66,22 @@ class PhotoGenerateRequest(BaseModel):
     niche: str = ""
     topic: str = ""
     visual_prompt: str = ""
-    style_preset: Literal["studio", "environment", "macro", "specialist"] = "studio"
-    format: Literal["feed", "stories_reels"] = "feed"
+    primary_color: str = "#3b82f6"
+    provider: ImageProviderType = "auto"
+    style_preset: PhotoStyleType = "studio"
+    lighting: str = "Softbox Comercial Clean"
+    lens: str = "85mm f/1.8 Retrato Bokeh"
+    color_mood: str = "Paleta Elegante da Marca"
+    format: CreativeFormatType = "feed"
+    variations: int = 1
+    enhance_with_ai: bool = True
 
 
 class PhotoGenerateResponse(BaseModel):
     configured: bool
     provider: str = ""
     data_url: str = ""
+    images: list[str] = []
     prompt_used: str = ""
     error: str = ""
 
@@ -94,30 +116,104 @@ class ProxyImageResponse(BaseModel):
     data_url: str
 
 
-def _build_editorial_photo_prompt(
-    niche: str,
-    topic: str,
-    custom_visual_prompt: str,
-    style_preset: str,
-) -> str:
-    if custom_visual_prompt.strip():
-        base_subject = custom_visual_prompt.strip()
+LIGHTING_DIRECTIVES: dict[str, str] = {
+    "Softbox Comercial Clean": "soft diffused commercial studio softbox lighting, crisp shadows, luxury editorial aesthetic",
+    "Rembrandt Dramática": "dramatic Rembrandt directional studio lighting, deep sculpted shadows, high-contrast magazine campaign",
+    "Golden Hour Natural": "warm golden hour natural sunlight streaming through floor-to-ceiling windows, organic soft lens flare",
+    "Rim Light Neon Marca": "sleek dark editorial studio with subtle colored rim lighting matching brand palette, ultra-modern look",
+    "High-Key Minimalista Claro": "bright airy architectural daylight, clean soft white and neutral surfaces, minimalist luxury",
+}
+
+LENS_DIRECTIVES: dict[str, str] = {
+    "85mm f/1.8 Retrato Bokeh": "shot on Canon EOS R5 with 85mm f/1.4L lens, creamy background bokeh, tactile skin and surface detail",
+    "35mm Editorial Ambiente": "shot on Sony A7RV with 35mm f/1.8 GM lens, wide architectural interior framing with crisp depth",
+    "Macro 100mm Detalhes": "shot with 100mm f/2.8 macro cinema lens, extreme tactile close-up, razor-sharp subject highlight",
+    "Vista Aérea Flat Lay": "overhead precision flat-lay studio composition, clean geometric balance, zero clutter",
+    "Ângulo Hero Baixo": "low hero cinematic camera angle imparting authority and presence, anamorphic depth",
+}
+
+
+def _build_base_editorial_prompt(req: PhotoGenerateRequest) -> str:
+    if req.visual_prompt.strip():
+        base_subject = req.visual_prompt.strip()
     else:
-        subject_text = topic.strip() or niche.strip() or "modern premium business service"
+        subject_text = req.topic.strip() or req.niche.strip() or "modern premium business service"
         style_directives = {
-            "studio": f"high-end commercial studio photography representing {subject_text}, dark moody luxury background, soft directional rim lighting",
-            "environment": f"authentic modern upscale business interior for {subject_text}, architectural lighting, warm refined atmosphere, clean composition",
-            "macro": f"cinematic macro close-up photography showing premium craftsmanship and detail in {subject_text}, shallow depth of field f/1.8 bokeh",
-            "specialist": f"editorial portrait of confident specialist working with client in modern {subject_text} studio, natural smile, soft magazine lighting",
+            "studio": f"high-end commercial studio campaign photography representing {subject_text}, clean dark editorial backdrop",
+            "environment": f"authentic luxury architectural interior for {subject_text}, refined atmosphere, clean contemporary furnishings",
+            "specialist": f"editorial portrait of a confident experienced specialist consulting a happy client in a modern {subject_text} studio",
+            "product": f"commercial hero packshot photography featuring flagship {subject_text} craftsmanship on stone or dark brushed surface",
+            "macro": f"intimate cinematic macro close-up photography highlighting precision details of {subject_text}",
+            "lifestyle": f"aspirational candid lifestyle photograph of a smiling person experiencing {subject_text} results in bright authentic light",
+            "tech": f"sleek minimalist modern corporate and technological environment themed around {subject_text}",
+            "before_after": f"clean split-mood refined transformation photograph representing the uplifting outcome of {subject_text}",
         }
-        base_subject = style_directives.get(style_preset, style_directives["studio"])
+        base_subject = style_directives.get(req.style_preset, style_directives["studio"])
+
+    light_desc = LIGHTING_DIRECTIVES.get(req.lighting, req.lighting)
+    lens_desc = LENS_DIRECTIVES.get(req.lens, req.lens)
+    color_desc = (
+        f"subtle color grading accents harmonizing with {req.primary_color}"
+        if "Marca" in req.color_mood
+        else req.color_mood
+    )
 
     return (
         f"{base_subject}. "
-        "Shot on Canon EOS R5 85mm f/1.8 lens, ultra sharp commercial advertising photography, "
-        "rich contrast, balanced clean negative space in the lower third for typography overlay. "
-        "Strictly NO text, NO words, NO logos, NO watermarks, NO letters inside the image."
+        f"{light_desc}. {lens_desc}. {color_desc}. "
+        "Clean breathable negative space in the lower third for ad headline placement. "
+        "Strictly NO text, NO words, NO letters, NO logos, NO watermarks, NO typography inside the photograph."
     )
+
+
+async def _enhance_prompt_with_llm(base_prompt: str, req: PhotoGenerateRequest) -> str:
+    if not req.enhance_with_ai:
+        return base_prompt
+
+    instruction = (
+        "You are a world-class commercial advertising Art Director. "
+        "Rewrite the visual description below into a single, vivid, photorealistic English prompt "
+        "for an ad image model (no conversational intro, return ONLY the improved prompt, max 85 words). "
+        "Keep strictly NO text, NO words, NO logos, NO letters inside the scene, and keep clean lower negative space.\n\n"
+        f"Client niche: {req.niche or 'Local business'} | Topic: {req.topic or 'Premium service'}\n"
+        f"Base direction: {base_prompt}"
+    )
+
+    if settings.openai_api_key:
+        try:
+            async with httpx.AsyncClient(timeout=12.0) as client:
+                r = await client.post(
+                    "https://api.openai.com/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+                    json={
+                        "model": "gpt-4o-mini",
+                        "messages": [{"role": "user", "content": instruction}],
+                        "temperature": 0.7,
+                        "max_tokens": 140,
+                    },
+                )
+                if r.status_code == 200:
+                    text = r.json()["choices"][0]["message"]["content"].strip()
+                    if text:
+                        return text
+        except Exception:
+            pass
+
+    if settings.gemini_api_key:
+        try:
+            from google import genai
+
+            gclient = genai.Client(api_key=settings.gemini_api_key)
+            resp = gclient.models.generate_content(
+                model=settings.gemini_model,
+                contents=instruction,
+            )
+            if resp.text and resp.text.strip():
+                return resp.text.strip()
+        except Exception:
+            pass
+
+    return base_prompt
 
 
 def _extract_json_block(raw: str) -> dict | None:
@@ -182,7 +278,7 @@ async def generate_creative_concept(
     else:
         headline = f"Padrão superior em {topic}"
         subheadline = f"Atendimento personalizado na {req.client_name} com foco total no seu resultado."
-        cta_text = "Agendar Atendimento →"
+        cta_text = "Agendar Atendimento"
         scenes = []
 
     caption = (
@@ -196,23 +292,24 @@ async def generate_creative_concept(
     client_tag = "".join(ch for ch in req.client_name.lower() if ch.isalnum()) or "marca"
     hashtags = [f"#{clean_tag}", f"#{client_tag}", "#qualidade"]
 
+    ai_prompt = (
+        "Você é diretor de arte e copywriter sênior de anúncios de alta conversão (Meta Ads / Instagram).\n"
+        f"Contexto: {prompt_used}\n\n"
+        "Retorne APENAS um JSON válido com estas chaves exatas:\n"
+        "{\n"
+        '  "headline": "Título curto e forte de no máximo 7 palavras em PT-BR",\n'
+        '  "subheadline": "Subtítulo complementar de no máximo 14 palavras em PT-BR",\n'
+        '  "cta_text": "Botão curto de ação (ex: Agendar pelo WhatsApp)",\n'
+        '  "caption": "Legenda pronta para Instagram com até 4 linhas em PT-BR",\n'
+        '  "visual_prompt": "Detailed English commercial studio photography prompt (no text/letters in image)"\n'
+        "}"
+    )
+
     if settings.gemini_api_key:
         try:
             from google import genai
 
             client = genai.Client(api_key=settings.gemini_api_key)
-            ai_prompt = (
-                "Você é diretor de arte e copywriter sênior de anúncios de alta conversão (Meta Ads / Instagram).\n"
-                f"Contexto: {prompt_used}\n\n"
-                "Retorne APENAS um JSON válido com estas chaves exatas:\n"
-                "{\n"
-                '  "headline": "Título curto e forte de no máximo 7 palavras em PT-BR",\n'
-                '  "subheadline": "Subtítulo complementar de no máximo 14 palavras em PT-BR",\n'
-                '  "cta_text": "Botão curto de ação (ex: Agendar pelo WhatsApp)",\n'
-                '  "caption": "Legenda pronta para Instagram com até 4 linhas em PT-BR",\n'
-                '  "visual_prompt": "Detailed English commercial studio photography prompt (no text/letters in image)"\n'
-                "}"
-            )
             resp = client.models.generate_content(
                 model=settings.gemini_model,
                 contents=ai_prompt,
@@ -235,6 +332,38 @@ async def generate_creative_concept(
         except Exception:
             pass
 
+    if settings.openai_api_key:
+        try:
+            async with httpx.AsyncClient(timeout=15.0) as client:
+                resp = await client.post(
+                    "https://api.openai.com/v1/chat/completions",
+                    headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+                    json={
+                        "model": "gpt-4o-mini",
+                        "messages": [{"role": "user", "content": ai_prompt}],
+                        "temperature": 0.7,
+                    },
+                )
+                if resp.status_code == 200:
+                    raw_text = resp.json()["choices"][0]["message"]["content"]
+                    parsed = _extract_json_block(raw_text or "")
+                    if parsed:
+                        return CreativeGenerationResponse(
+                            is_mock_ai=False,
+                            type=req.type,
+                            format=req.format,
+                            headline=str(parsed.get("headline") or headline).strip(),
+                            subheadline=str(parsed.get("subheadline") or subheadline).strip(),
+                            cta_text=str(parsed.get("cta_text") or cta_text).strip(),
+                            caption=str(parsed.get("caption") or caption).strip(),
+                            hashtags=hashtags,
+                            prompt_used=prompt_used,
+                            visual_prompt=str(parsed.get("visual_prompt") or visual_prompt).strip(),
+                            reels_scenes=scenes,
+                        )
+        except Exception:
+            pass
+
     return CreativeGenerationResponse(
         is_mock_ai=True,
         type=req.type,
@@ -250,106 +379,229 @@ async def generate_creative_concept(
     )
 
 
-async def generate_creative_photo(req: PhotoGenerateRequest) -> PhotoGenerateResponse:
-    final_prompt = _build_editorial_photo_prompt(
-        niche=req.niche,
-        topic=req.topic,
-        custom_visual_prompt=req.visual_prompt,
-        style_preset=req.style_preset,
+async def _gen_single_openai(prompt: str, fmt: CreativeFormatType) -> tuple[str, str]:
+    size_gpt = (
+        "1024x1536"
+        if fmt in ("stories_reels", "portrait_4_5")
+        else "1024x1024"
+    )
+    size_dalle = "1024x1792" if fmt == "stories_reels" else "1024x1024"
+
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        for model, payload in (
+            (
+                settings.openai_image_model,
+                {
+                    "model": settings.openai_image_model,
+                    "prompt": prompt,
+                    "size": size_gpt if settings.openai_image_model.startswith("gpt-image") else size_dalle,
+                    "quality": "high" if settings.openai_image_model.startswith("gpt-image") else "hd",
+                },
+            ),
+            (
+                "dall-e-3",
+                {
+                    "model": "dall-e-3",
+                    "prompt": prompt,
+                    "size": size_dalle,
+                    "quality": "hd",
+                    "response_format": "b64_json",
+                },
+            ),
+        ):
+            r = await client.post(
+                "https://api.openai.com/v1/images/generations",
+                headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+                json=payload,
+            )
+            if r.status_code == 200:
+                items = r.json().get("data") or []
+                if items:
+                    b64 = items[0].get("b64_json")
+                    if b64:
+                        return model, f"data:image/png;base64,{b64}"
+                    url = items[0].get("url")
+                    if url:
+                        proxied = await fetch_image_as_data_url(url)
+                        return model, proxied.data_url
+    raise RuntimeError("OpenAI não retornou imagem para a chave configurada.")
+
+
+async def _gen_single_fal(prompt: str, fmt: CreativeFormatType) -> tuple[str, str]:
+    image_size = (
+        "portrait_16_9"
+        if fmt == "stories_reels"
+        else "portrait_4_3"
+        if fmt == "portrait_4_5"
+        else "square_hd"
     )
 
-    if not settings.gemini_api_key:
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        for model in (settings.fal_image_model, "fal-ai/flux/schnell"):
+            r = await client.post(
+                f"https://fal.run/{model}",
+                headers={"Authorization": f"Key {settings.fal_api_key}"},
+                json={
+                    "prompt": prompt,
+                    "image_size": image_size,
+                    "num_images": 1,
+                    "safety_tolerance": "2",
+                },
+            )
+            if r.status_code == 200:
+                imgs = r.json().get("images") or []
+                if imgs and imgs[0].get("url"):
+                    proxied = await fetch_image_as_data_url(imgs[0]["url"])
+                    return model, proxied.data_url
+    raise RuntimeError("Fal.ai não retornou imagem.")
+
+
+def _gen_single_gemini_sync(prompt: str, fmt: CreativeFormatType) -> tuple[str, str]:
+    from google import genai
+    from google.genai import types
+
+    aspect = (
+        "9:16"
+        if fmt == "stories_reels"
+        else "3:4"
+        if fmt == "portrait_4_5"
+        else "1:1"
+    )
+    client = genai.Client(api_key=settings.gemini_api_key)
+
+    try:
+        img_resp = client.models.generate_images(
+            model=settings.gemini_image_model,
+            prompt=prompt,
+            config=types.GenerateImagesConfig(
+                number_of_images=1,
+                aspect_ratio=aspect,
+                output_mime_type="image/jpeg",
+                negative_prompt="text, words, letters, typography, watermark, logo, blurry, distorted hands, amateur snapshot",
+            ),
+        )
+        generated = img_resp.generated_images or []
+        if generated and generated[0].image and generated[0].image.image_bytes:
+            b64 = base64.b64encode(generated[0].image.image_bytes).decode("ascii")
+            return settings.gemini_image_model, f"data:image/jpeg;base64,{b64}"
+    except Exception:
+        pass
+
+    for fallback_model in ("gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"):
+        try:
+            gc_resp = client.models.generate_content(
+                model=fallback_model,
+                contents=f"Aspect ratio {aspect}. {prompt}",
+                config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
+            )
+            for candidate in gc_resp.candidates or []:
+                content = candidate.content
+                if not content or not content.parts:
+                    continue
+                for part in content.parts:
+                    inline = getattr(part, "inline_data", None)
+                    if inline and getattr(inline, "data", None):
+                        raw_bytes = inline.data
+                        mime = getattr(inline, "mime_type", None) or "image/png"
+                        b64 = (
+                            base64.b64encode(raw_bytes).decode("ascii")
+                            if isinstance(raw_bytes, (bytes, bytearray))
+                            else str(raw_bytes)
+                        )
+                        return fallback_model, f"data:{mime};base64,{b64}"
+        except Exception:
+            continue
+    raise RuntimeError("Chave Gemini não retornou imagem para esse modelo.")
+
+
+async def _gen_single_gemini(prompt: str, fmt: CreativeFormatType) -> tuple[str, str]:
+    return await asyncio.to_thread(_gen_single_gemini_sync, prompt, fmt)
+
+
+async def generate_creative_photo(req: PhotoGenerateRequest) -> PhotoGenerateResponse:
+    base_prompt = _build_base_editorial_prompt(req)
+    final_prompt = await _enhance_prompt_with_llm(base_prompt, req)
+
+    count = max(1, min(3, req.variations))
+
+    # Decide cadeia de motores conforme seleção e chaves conectadas
+    order: list[ImageProviderType]
+    if req.provider != "auto":
+        order = [req.provider]
+    else:
+        order = []
+        if settings.fal_api_key:
+            order.append("fal")
+        if settings.openai_api_key:
+            order.append("openai")
+        if settings.gemini_api_key:
+            order.append("gemini")
+
+    available_map = {
+        "fal": bool(settings.fal_api_key),
+        "openai": bool(settings.openai_api_key),
+        "gemini": bool(settings.gemini_api_key),
+    }
+
+    usable = [p for p in order if available_map.get(p)]
+    if not usable:
         return PhotoGenerateResponse(
             configured=False,
             prompt_used=final_prompt,
-            error="Configure GEMINI_API_KEY no arquivo .env para gerar fotos exclusivas por IA, ou selecione/envie uma foto real abaixo.",
+            error=(
+                "Nenhuma chave de geração de imagem conectada ainda. "
+                "Abra Conexões & .env e conecte Google Gemini, OpenAI (GPT Image 1) ou Fal.ai (Flux Pro)."
+            ),
         )
 
-    aspect = "9:16" if req.format == "stories_reels" else "1:1"
-
-    try:
-        from google import genai
-        from google.genai import types
-
-        client = genai.Client(api_key=settings.gemini_api_key)
-
-        # 1. Tenta Imagen 3 (fotorrealismo editorial dedicado)
+    last_err = ""
+    for prov in usable:
         try:
-            img_resp = client.models.generate_images(
-                model=settings.gemini_image_model,
-                prompt=final_prompt,
-                config=types.GenerateImagesConfig(
-                    number_of_images=1,
-                    aspect_ratio=aspect,
-                    output_mime_type="image/jpeg",
-                    negative_prompt="text, words, letters, typography, watermark, logo, blurry, distorted hands, amateur snapshot",
-                ),
-            )
-            generated = img_resp.generated_images or []
-            if generated and generated[0].image and generated[0].image.image_bytes:
-                b64 = base64.b64encode(generated[0].image.image_bytes).decode("ascii")
+            if prov == "fal":
+                tasks = [_gen_single_fal(final_prompt, req.format) for _ in range(count)]
+            elif prov == "openai":
+                tasks = [_gen_single_openai(final_prompt, req.format) for _ in range(count)]
+            else:
+                tasks = [_gen_single_gemini(final_prompt, req.format) for _ in range(count)]
+
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+            valid_images: list[str] = []
+            used_model = prov
+            for item in results:
+                if isinstance(item, tuple) and len(item) == 2:
+                    used_model, data_url = item
+                    valid_images.append(data_url)
+                elif isinstance(item, Exception):
+                    last_err = str(item)
+
+            if valid_images:
                 return PhotoGenerateResponse(
                     configured=True,
-                    provider=settings.gemini_image_model,
-                    data_url=f"data:image/jpeg;base64,{b64}",
+                    provider=used_model,
+                    data_url=valid_images[0],
+                    images=valid_images,
                     prompt_used=final_prompt,
                 )
-        except Exception:
-            pass
+        except Exception as exc:
+            last_err = str(exc)
+            continue
 
-        # 2. Fallback para Gemini Native Image Generation (chaves sem acesso ao endpoint Imagen dedicado)
-        for fallback_model in ("gemini-2.5-flash-image", "gemini-2.0-flash-preview-image-generation"):
-            try:
-                gc_resp = client.models.generate_content(
-                    model=fallback_model,
-                    contents=f"Aspect ratio {aspect}. {final_prompt}",
-                    config=types.GenerateContentConfig(
-                        response_modalities=["IMAGE"],
-                    ),
-                )
-                for candidate in gc_resp.candidates or []:
-                    content = candidate.content
-                    if not content or not content.parts:
-                        continue
-                    for part in content.parts:
-                        inline = getattr(part, "inline_data", None)
-                        if inline and getattr(inline, "data", None):
-                            raw_bytes = inline.data
-                            mime = getattr(inline, "mime_type", None) or "image/png"
-                            b64 = (
-                                base64.b64encode(raw_bytes).decode("ascii")
-                                if isinstance(raw_bytes, (bytes, bytearray))
-                                else str(raw_bytes)
-                            )
-                            return PhotoGenerateResponse(
-                                configured=True,
-                                provider=fallback_model,
-                                data_url=f"data:{mime};base64,{b64}",
-                                prompt_used=final_prompt,
-                            )
-            except Exception:
-                continue
-
-        return PhotoGenerateResponse(
-            configured=True,
-            prompt_used=final_prompt,
-            error="Sua chave Gemini atual não retornou imagem para esse modelo. Verifique faturamento/modelo de imagem no Google AI Studio ou use o banco de fotos/upload.",
-        )
-    except Exception as exc:
-        return PhotoGenerateResponse(
-            configured=True,
-            prompt_used=final_prompt,
-            error=f"Erro ao gerar imagem IA: {exc}",
-        )
+    return PhotoGenerateResponse(
+        configured=True,
+        prompt_used=final_prompt,
+        error=last_err or "Não foi possível gerar a fotografia. Verifique o saldo/limites da sua chave API.",
+    )
 
 
 async def search_stock_photos(req: StockPhotoSearchRequest) -> StockPhotoSearchResponse:
     query = req.query.strip() or "modern luxury studio"
+    collected: list[StockPhotoItem] = []
+    sources_used: list[str] = []
 
-    # 1. Pexels Curated Commercial Photography (gratuita em pexels.com/api)
-    if settings.pexels_api_key:
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        # 1. Pexels Curated Commercial Photography
+        if settings.pexels_api_key:
+            try:
                 resp = await client.get(
                     "https://api.pexels.com/v1/search",
                     params={
@@ -361,35 +613,62 @@ async def search_stock_photos(req: StockPhotoSearchRequest) -> StockPhotoSearchR
                     headers={"Authorization": settings.pexels_api_key},
                 )
                 if resp.status_code == 200:
-                    data = resp.json()
-                    photos = [
-                        StockPhotoItem(
-                            id=str(p["id"]),
-                            title=str(p.get("alt") or query),
-                            photographer=str(p.get("photographer") or "Pexels"),
-                            source="Pexels Studio",
-                            thumb_url=str(p["src"].get("medium") or p["src"].get("small")),
-                            full_url=str(p["src"].get("large2x") or p["src"].get("large")),
-                        )
-                        for p in data.get("photos", [])
-                        if isinstance(p.get("src"), dict)
-                    ]
-                    return StockPhotoSearchResponse(
-                        source="Pexels",
-                        query=query,
-                        photos=photos,
-                    )
-        except Exception as exc:
+                    sources_used.append("Pexels")
+                    for p in resp.json().get("photos", []):
+                        if isinstance(p.get("src"), dict):
+                            collected.append(
+                                StockPhotoItem(
+                                    id=f"px-{p['id']}",
+                                    title=str(p.get("alt") or query),
+                                    photographer=str(p.get("photographer") or "Pexels"),
+                                    source="Pexels Studio",
+                                    thumb_url=str(p["src"].get("medium") or p["src"].get("small")),
+                                    full_url=str(p["src"].get("large2x") or p["src"].get("large")),
+                                )
+                            )
+            except Exception:
+                pass
+
+        # 2. Unsplash Editorial Photography
+        if settings.unsplash_access_key:
+            try:
+                resp = await client.get(
+                    "https://api.unsplash.com/search/photos",
+                    params={
+                        "query": query,
+                        "orientation": "portrait" if req.orientation == "portrait" else "squarish",
+                        "per_page": 9,
+                    },
+                    headers={"Authorization": f"Client-ID {settings.unsplash_access_key}"},
+                )
+                if resp.status_code == 200:
+                    sources_used.append("Unsplash")
+                    for u in resp.json().get("results", []):
+                        urls = u.get("urls") or {}
+                        user = u.get("user") or {}
+                        if urls.get("regular"):
+                            collected.append(
+                                StockPhotoItem(
+                                    id=f"us-{u['id']}",
+                                    title=str(u.get("alt_description") or query),
+                                    photographer=str(user.get("name") or "Unsplash"),
+                                    source="Unsplash Pro",
+                                    thumb_url=str(urls.get("small") or urls.get("thumb")),
+                                    full_url=str(urls.get("regular") or urls.get("full")),
+                                )
+                            )
+            except Exception:
+                pass
+
+        if collected:
             return StockPhotoSearchResponse(
-                source="Pexels",
+                source=" + ".join(sources_used),
                 query=query,
-                photos=[],
-                error=f"Falha ao consultar Pexels: {exc}",
+                photos=collected,
             )
 
-    # 2. Fallback Openverse (sem chave, fotos CC comerciais)
-    try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
+        # 3. Fallback Openverse (sem chave, fotos CC comerciais)
+        try:
             resp = await client.get(
                 "https://api.openverse.org/v1/images/",
                 params={
@@ -418,15 +697,15 @@ async def search_stock_photos(req: StockPhotoSearchRequest) -> StockPhotoSearchR
                     photos=photos,
                     needs_key=len(photos) == 0,
                 )
-    except Exception:
-        pass
+        except Exception:
+            pass
 
     return StockPhotoSearchResponse(
-        source="pexels_recommended",
+        source="stock_recommended",
         query=query,
         photos=[],
         needs_key=True,
-        error="Configure PEXELS_API_KEY (gratuita) ou GEMINI_API_KEY no .env para buscar/gerar fotos profissionais de estúdio, ou envie uma foto do seu computador.",
+        error="Conecte Pexels ou Unsplash (grátis) em Conexões & .env para buscar fotos comerciais HD, ou use Gerar Foto IA.",
     )
 
 
@@ -451,7 +730,7 @@ async def fetch_image_as_data_url(url: str) -> ProxyImageResponse:
     if not _is_safe_external_url(url):
         raise ValueError("URL de imagem inválida ou não permitida.")
 
-    async with httpx.AsyncClient(timeout=12.0, follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
         resp = await client.get(
             url,
             headers={"User-Agent": "Mozilla/5.0 AgencyOS/1.0"},
@@ -460,8 +739,8 @@ async def fetch_image_as_data_url(url: str) -> ProxyImageResponse:
         content_type = resp.headers.get("content-type", "image/jpeg").split(";")[0].strip()
         if not content_type.startswith("image/"):
             raise ValueError("O link retornado não é uma imagem válida.")
-        if len(resp.content) > 12 * 1024 * 1024:
-            raise ValueError("Imagem excede o limite de 12 MB.")
+        if len(resp.content) > 16 * 1024 * 1024:
+            raise ValueError("Imagem excede o limite de 16 MB.")
 
         b64 = base64.b64encode(resp.content).decode("ascii")
         return ProxyImageResponse(data_url=f"data:{content_type};base64,{b64}")

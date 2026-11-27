@@ -1,4 +1,5 @@
 import {
+  Camera,
   Check,
   CheckCircle2,
   CircleDashed,
@@ -36,8 +37,11 @@ interface PublicConfigPayload {
     supabase_configured: boolean
     supabase_service_role_configured?: boolean
     gemini_configured: boolean
+    openai_configured?: boolean
+    fal_configured?: boolean
     google_places_configured: boolean
     pexels_configured?: boolean
+    unsplash_configured?: boolean
   }
 }
 
@@ -50,14 +54,19 @@ export function ConnectionsModal({
   const [backendOnline, setBackendOnline] = useState(false)
   const [checking, setChecking] = useState(false)
 
-  // Campos de conexão direta no app
+  // Banco + Identidade
   const [supabaseUrl, setSupabaseUrl] = useState('')
   const [supabaseAnonKey, setSupabaseAnonKey] = useState('')
   const [supabaseServiceKey, setSupabaseServiceKey] = useState('')
-  const [geminiApiKey, setGeminiApiKey] = useState('')
-  const [pexelsApiKey, setPexelsApiKey] = useState('')
-  const [placesApiKey, setPlacesApiKey] = useState('')
   const [agencyName, setAgencyName] = useState('')
+
+  // Motores de IA & Fotografia Profissional
+  const [geminiApiKey, setGeminiApiKey] = useState('')
+  const [openaiApiKey, setOpenaiApiKey] = useState('')
+  const [falApiKey, setFalApiKey] = useState('')
+  const [pexelsApiKey, setPexelsApiKey] = useState('')
+  const [unsplashKey, setUnsplashKey] = useState('')
+  const [placesApiKey, setPlacesApiKey] = useState('')
 
   const [savingEnv, setSavingEnv] = useState(false)
   const [saveFeedback, setSaveFeedback] = useState('')
@@ -128,9 +137,15 @@ export function ConnectionsModal({
   const supabaseReady =
     getIsSupabaseConfigured() || Boolean(config?.services.supabase_configured)
   const geminiReady = Boolean(config?.services.gemini_configured)
-  const placesReady = Boolean(config?.services.google_places_configured)
+  const openaiReady = Boolean(config?.services.openai_configured)
+  const falReady = Boolean(config?.services.fal_configured)
   const pexelsReady = Boolean(config?.services.pexels_configured)
+  const unsplashReady = Boolean(config?.services.unsplash_configured)
+  const placesReady = Boolean(config?.services.google_places_configured)
   const serviceRoleReady = Boolean(config?.services.supabase_service_role_configured)
+
+  const aiImageEnginesCount =
+    (geminiReady ? 1 : 0) + (openaiReady ? 1 : 0) + (falReady ? 1 : 0)
 
   const handleConnectDirect = async (e: FormEvent) => {
     e.preventDefault()
@@ -139,14 +154,12 @@ export function ConnectionsModal({
     setSaveWarning('')
     setNeedsSchemaSql(false)
 
-    // 1. Conecta Supabase direto no runtime do navegador / Electron (mesmo antes de falar com backend)
     let connectedRuntimeNow = false
     if (supabaseUrl.trim() && supabaseAnonKey.trim()) {
       connectedRuntimeNow = configureSupabaseRuntime(supabaseUrl, supabaseAnonKey)
     }
 
     try {
-      // 2. Persiste todas as chaves no .env e ativa imediatamente no backend Python
       const resp = await fetch(`${API_BASE_URL}/api/system/save-env`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -155,7 +168,10 @@ export function ConnectionsModal({
           supabase_anon_key: supabaseAnonKey,
           supabase_service_role_key: supabaseServiceKey,
           gemini_api_key: geminiApiKey,
+          openai_api_key: openaiApiKey,
+          fal_api_key: falApiKey,
           pexels_api_key: pexelsApiKey,
+          unsplash_access_key: unsplashKey,
           google_places_api_key: placesApiKey,
           agency_name: agencyName,
         }),
@@ -183,18 +199,17 @@ export function ConnectionsModal({
         })
       }
 
-      // 3. Testa conexão real e tabelas do Supabase (schema.sql) sem reiniciar o app
       if (connectedRuntimeNow || getIsSupabaseConfigured()) {
         const schemaCheck = await testSupabaseSchema()
         if (schemaCheck.ok) {
           await onConnectionsUpdated?.()
           setSaveFeedback(
-            'Chaves conectadas ao vivo! Banco Supabase verificado e chaves de IA/Fotos ativas sem precisar reiniciar o app.',
+            'Tudo conectado ao vivo! Banco Supabase verificado e chaves de IA/Fotos ativas imediatamente.',
           )
         } else if (schemaCheck.reason === 'missing_schema') {
           setNeedsSchemaSql(true)
           setSaveWarning(
-            'Conectado ao seu projeto Supabase! Falta apenas colar e rodar o schema.sql no SQL Editor do Supabase para criar as tabelas.',
+            'Conectado ao seu Supabase! Agora clique em "Copiar SQL agora" e rode no SQL Editor do Supabase para criar as tabelas.',
           )
         } else {
           setSaveWarning(
@@ -203,14 +218,14 @@ export function ConnectionsModal({
         }
       } else {
         await onConnectionsUpdated?.()
-        setSaveFeedback(
-          'Chaves de IA / Fotos conectadas e ativas imediatamente no app!',
-        )
+        setSaveFeedback('Chaves de IA / Fotos conectadas e ativas imediatamente no app!')
       }
 
-      // Limpa campos de segredos já gravados
       setGeminiApiKey('')
+      setOpenaiApiKey('')
+      setFalApiKey('')
       setPexelsApiKey('')
+      setUnsplashKey('')
       setPlacesApiKey('')
       setSupabaseServiceKey('')
       setSupabaseAnonKey('')
@@ -243,7 +258,7 @@ export function ConnectionsModal({
     } catch {
       // Fallback hint
     }
-    setSaveWarning('Abra o arquivo schema.sql na pasta grpp-ads e copie seu conteúdo para o SQL Editor do Supabase.')
+    setSaveWarning('Abra o arquivo schema.sql na pasta grpp-ads e copie para o SQL Editor do Supabase.')
   }
 
   return (
@@ -258,10 +273,10 @@ export function ConnectionsModal({
             <KeyRound className="h-4 w-4 text-blue-400" />
             <div>
               <h2 className="text-sm font-semibold text-zinc-100">
-                Conectar Chaves &amp; Integrações Direto no App
+                Conectar APIs &amp; Motores de Imagem Direto no App
               </h2>
               <p className="text-xs text-zinc-400">
-                Cole suas chaves aqui e clique em Conectar — tudo passa a funcionar ao vivo na hora, sem mexer em código ou reiniciar.
+                Conecte Supabase, IA (Gemini, OpenAI, Flux) e bancos fotográficos em 1 clique — ativação imediata sem reiniciar.
               </p>
             </div>
           </div>
@@ -274,7 +289,7 @@ export function ConnectionsModal({
               className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-zinc-800"
             >
               <RefreshCw className={`h-3 w-3 ${checking ? 'animate-spin' : ''}`} />
-              Atualizar Status
+              Atualizar
             </button>
             <button
               type="button"
@@ -289,7 +304,7 @@ export function ConnectionsModal({
 
         <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {/* Status Grid */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <div className="rounded-lg border border-zinc-800 bg-[#111114] p-3">
               <div className="flex items-center justify-between">
                 <Server className="h-3.5 w-3.5 text-zinc-400" />
@@ -299,10 +314,8 @@ export function ConnectionsModal({
                   <CircleDashed className="h-3.5 w-3.5 text-amber-400" />
                 )}
               </div>
-              <p className="mt-2 text-xs font-medium text-zinc-200">Motor Python</p>
-              <p className="text-[11px] text-zinc-500">
-                {backendOnline ? 'Online' : 'Offline'}
-              </p>
+              <p className="mt-2 text-xs font-medium text-zinc-200">Backend Python</p>
+              <p className="text-[11px] text-zinc-500">{backendOnline ? 'Online' : 'Offline'}</p>
             </div>
 
             <div className="rounded-lg border border-zinc-800 bg-[#111114] p-3">
@@ -316,22 +329,43 @@ export function ConnectionsModal({
               </div>
               <p className="mt-2 text-xs font-medium text-zinc-200">Supabase DB</p>
               <p className="text-[11px] text-zinc-500">
-                {supabaseReady ? 'Conectado ao vivo' : 'Salvando Local'}
+                {supabaseReady ? 'Conectado' : 'Local'}
               </p>
             </div>
 
             <div className="rounded-lg border border-zinc-800 bg-[#111114] p-3">
               <div className="flex items-center justify-between">
                 <Sparkles className="h-3.5 w-3.5 text-zinc-400" />
-                {geminiReady ? (
+                {aiImageEnginesCount > 0 ? (
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
                 ) : (
                   <CircleDashed className="h-3.5 w-3.5 text-amber-400" />
                 )}
               </div>
-              <p className="mt-2 text-xs font-medium text-zinc-200">Gemini &amp; Imagen</p>
+              <p className="mt-2 text-xs font-medium text-zinc-200">IA Criativa</p>
               <p className="text-[11px] text-zinc-500">
-                {geminiReady ? 'Conectado' : 'Chave pendente'}
+                {aiImageEnginesCount > 0 ? `${aiImageEnginesCount} motor(es)` : 'Pendente'}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-zinc-800 bg-[#111114] p-3">
+              <div className="flex items-center justify-between">
+                <Camera className="h-3.5 w-3.5 text-zinc-400" />
+                {pexelsReady || unsplashReady ? (
+                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <CircleDashed className="h-3.5 w-3.5 text-zinc-500" />
+                )}
+              </div>
+              <p className="mt-2 text-xs font-medium text-zinc-200">Banco Fotos</p>
+              <p className="text-[11px] text-zinc-500">
+                {pexelsReady && unsplashReady
+                  ? 'Pexels + Unsplash'
+                  : pexelsReady
+                    ? 'Pexels Ativo'
+                    : unsplashReady
+                      ? 'Unsplash Ativo'
+                      : 'Opcional'}
               </p>
             </div>
 
@@ -339,178 +373,259 @@ export function ConnectionsModal({
               <div className="flex items-center justify-between">
                 <MapPin className="h-3.5 w-3.5 text-zinc-400" />
                 <CheckCircle2
-                  className={`h-3.5 w-3.5 ${
-                    placesReady || pexelsReady ? 'text-emerald-400' : 'text-blue-400'
-                  }`}
+                  className={`h-3.5 w-3.5 ${placesReady ? 'text-emerald-400' : 'text-blue-400'}`}
                 />
               </div>
-              <p className="mt-2 text-xs font-medium text-zinc-200">Fotos &amp; Mapas</p>
+              <p className="mt-2 text-xs font-medium text-zinc-200">Mapas / Leads</p>
               <p className="text-[11px] text-zinc-500">
-                {pexelsReady ? 'Pexels Ativo' : placesReady ? 'Places Ativo' : 'OSM Grátis Ativo'}
+                {placesReady ? 'Google Places' : 'OSM Grátis'}
               </p>
             </div>
           </div>
 
-          {/* Direct Connection Form */}
-          <form
-            onSubmit={handleConnectDirect}
-            className="rounded-xl border border-zinc-800 bg-[#111114] p-5 space-y-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
-                Conexão Instantânea (Salva e Ativa na Hora)
-              </h3>
-              <button
-                type="button"
-                onClick={handleCopySchemaSql}
-                className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
-              >
-                {copiedSql ? (
-                  <>
-                    <Check className="h-3 w-3 text-emerald-400" />
-                    SQL Copiado!
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3 w-3 text-blue-400" />
-                    Copiar schema.sql p/ Supabase
-                  </>
-                )}
-              </button>
-            </div>
+          <form onSubmit={handleConnectDirect} className="space-y-4">
+            {/* Grupo 1: IA de Imagem & Copy */}
+            <div className="rounded-xl border border-zinc-800 bg-[#111114] p-5 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-blue-400">
+                  1. Motores de Imagem &amp; Direção de Arte IA
+                </h3>
+                <span className="text-[11px] text-zinc-500">
+                  Conecte 1 ou todos — o Estúdio combina automaticamente
+                </span>
+              </div>
 
-            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="text-[11px] font-medium text-zinc-300">
-                    Supabase Project URL {supabaseReady && <span className="text-emerald-400">✓</span>}
-                  </label>
-                  <a
-                    href="https://supabase.com/dashboard"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[10px] text-blue-400 hover:underline"
-                  >
-                    Abrir Supabase <ExternalLink className="h-2.5 w-2.5" />
-                  </a>
+              <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-zinc-300">
+                      Google Gemini &amp; Imagen 3 {geminiReady && <span className="text-emerald-400">✓ Conectada</span>}
+                    </label>
+                    <a
+                      href="https://aistudio.google.com/apikey"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] text-blue-400 hover:underline"
+                    >
+                      Gerar no AI Studio <ExternalLink className="h-2.5 w-2.5" />
+                    </a>
+                  </div>
+                  <input
+                    type="password"
+                    value={geminiApiKey}
+                    onChange={(e) => setGeminiApiKey(e.target.value)}
+                    placeholder={geminiReady ? '•••••••• (deixe vazio p/ manter)' : 'AIzaSy... (Copy + Imagen 3)'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
                 </div>
-                <input
-                  type="text"
-                  value={supabaseUrl}
-                  onChange={(e) => setSupabaseUrl(e.target.value)}
-                  placeholder="https://xyzcompany.supabase.co"
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
-                />
-              </div>
 
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-zinc-300">
-                  Supabase Anon Public Key {supabaseReady && <span className="text-emerald-400">✓ Já conectada</span>}
-                </label>
-                <input
-                  type="password"
-                  value={supabaseAnonKey}
-                  onChange={(e) => setSupabaseAnonKey(e.target.value)}
-                  placeholder={supabaseReady ? '•••••••• (deixe vazio p/ manter)' : 'eyJhbGciOiJIUzI1NiIs...'}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-zinc-300">
-                  Supabase Service Role Key {serviceRoleReady && <span className="text-emerald-400">✓ Já conectada</span>}
-                </label>
-                <input
-                  type="password"
-                  value={supabaseServiceKey}
-                  onChange={(e) => setSupabaseServiceKey(e.target.value)}
-                  placeholder={serviceRoleReady ? '•••••••• (deixe vazio p/ manter)' : 'Opcional (para rotas backend)'}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="text-[11px] font-medium text-zinc-300">
-                    Google Gemini API Key {geminiReady && <span className="text-emerald-400">✓ Já conectada</span>}
-                  </label>
-                  <a
-                    href="https://aistudio.google.com/apikey"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[10px] text-blue-400 hover:underline"
-                  >
-                    Gerar Grátis <ExternalLink className="h-2.5 w-2.5" />
-                  </a>
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-zinc-300">
+                      OpenAI GPT Image 1 / DALL-E 3 {openaiReady && <span className="text-emerald-400">✓ Conectada</span>}
+                    </label>
+                    <a
+                      href="https://platform.openai.com/api-keys"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] text-blue-400 hover:underline"
+                    >
+                      Pegar Chave OpenAI <ExternalLink className="h-2.5 w-2.5" />
+                    </a>
+                  </div>
+                  <input
+                    type="password"
+                    value={openaiApiKey}
+                    onChange={(e) => setOpenaiApiKey(e.target.value)}
+                    placeholder={openaiReady ? '•••••••• (deixe vazio p/ manter)' : 'sk-proj-... (Altíssima definição)'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
                 </div>
-                <input
-                  type="password"
-                  value={geminiApiKey}
-                  onChange={(e) => setGeminiApiKey(e.target.value)}
-                  placeholder={geminiReady ? '•••••••• (deixe vazio p/ manter)' : 'AIzaSy... (IA + Fotos Studio)'}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
-                />
-              </div>
 
-              <div>
-                <div className="mb-1 flex items-center justify-between">
-                  <label className="text-[11px] font-medium text-zinc-300">
-                    Pexels API Key (Fotos Reais Studio) {pexelsReady && <span className="text-emerald-400">✓ Já conectada</span>}
-                  </label>
-                  <a
-                    href="https://www.pexels.com/api/"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-[10px] text-blue-400 hover:underline"
-                  >
-                    Pegar Grátis <ExternalLink className="h-2.5 w-2.5" />
-                  </a>
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-zinc-300">
+                      Fal.ai Flux 1.1 Pro (Fotorrealismo Topo) {falReady && <span className="text-emerald-400">✓ Conectada</span>}
+                    </label>
+                    <a
+                      href="https://fal.ai/dashboard/keys"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] text-blue-400 hover:underline"
+                    >
+                      Chave Fal.ai <ExternalLink className="h-2.5 w-2.5" />
+                    </a>
+                  </div>
+                  <input
+                    type="password"
+                    value={falApiKey}
+                    onChange={(e) => setFalApiKey(e.target.value)}
+                    placeholder={falReady ? '•••••••• (deixe vazio p/ manter)' : 'key_id:key_secret (Flux Pro)'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
                 </div>
-                <input
-                  type="password"
-                  value={pexelsApiKey}
-                  onChange={(e) => setPexelsApiKey(e.target.value)}
-                  placeholder={pexelsReady ? '•••••••• (deixe vazio p/ manter)' : 'Opcional (banco de fotos HD grátis)'}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
-                />
-              </div>
 
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-zinc-300">
-                  Google Places API Key {placesReady && <span className="text-emerald-400">✓ Já conectada</span>}
-                </label>
-                <input
-                  type="password"
-                  value={placesApiKey}
-                  onChange={(e) => setPlacesApiKey(e.target.value)}
-                  placeholder={placesReady ? '•••••••• (deixe vazio p/ manter)' : 'Opcional (OSM já busca de graça)'}
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
-                />
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-[11px] font-medium text-zinc-300">
+                        Pexels {pexelsReady && <span className="text-emerald-400">✓</span>}
+                      </label>
+                      <a
+                        href="https://www.pexels.com/api/"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[10px] text-blue-400 hover:underline"
+                      >
+                        Grátis ↗
+                      </a>
+                    </div>
+                    <input
+                      type="password"
+                      value={pexelsApiKey}
+                      onChange={(e) => setPexelsApiKey(e.target.value)}
+                      placeholder={pexelsReady ? '•••• (salvo)' : 'Pexels API Key'}
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="mb-1 flex items-center justify-between">
+                      <label className="text-[11px] font-medium text-zinc-300">
+                        Unsplash {unsplashReady && <span className="text-emerald-400">✓</span>}
+                      </label>
+                      <a
+                        href="https://unsplash.com/developers"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-[10px] text-blue-400 hover:underline"
+                      >
+                        Grátis ↗
+                      </a>
+                    </div>
+                    <input
+                      type="password"
+                      value={unsplashKey}
+                      onChange={(e) => setUnsplashKey(e.target.value)}
+                      placeholder={unsplashReady ? '•••• (salvo)' : 'Access Key'}
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
-              <div>
-                <label className="mb-1 block text-[11px] font-medium text-zinc-300">
-                  Nome da Sua Agência (nos PDFs)
-                </label>
-                <input
-                  type="text"
-                  value={agencyName}
-                  onChange={(e) => setAgencyName(e.target.value)}
-                  placeholder="Ex: Groppo Digital"
-                  className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-zinc-100"
-                />
+            {/* Grupo 2: Supabase + Google Places + Marca */}
+            <div className="rounded-xl border border-zinc-800 bg-[#111114] p-5 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+                  2. Banco em Nuvem (Supabase) &amp; Prospecção
+                </h3>
+                <button
+                  type="button"
+                  onClick={handleCopySchemaSql}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+                >
+                  {copiedSql ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-400" />
+                      SQL Copiado!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3 text-blue-400" />
+                      Copiar schema.sql p/ Supabase
+                    </>
+                  )}
+                </button>
               </div>
 
-              <div className="flex sm:col-span-2 sm:justify-end">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-zinc-300">
+                      Supabase Project URL {supabaseReady && <span className="text-emerald-400">✓</span>}
+                    </label>
+                    <a
+                      href="https://supabase.com/dashboard"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] text-blue-400 hover:underline"
+                    >
+                      Abrir Supabase <ExternalLink className="h-2.5 w-2.5" />
+                    </a>
+                  </div>
+                  <input
+                    type="text"
+                    value={supabaseUrl}
+                    onChange={(e) => setSupabaseUrl(e.target.value)}
+                    placeholder="https://xyzcompany.supabase.co"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-zinc-300">
+                    Supabase Anon Public Key {supabaseReady && <span className="text-emerald-400">✓</span>}
+                  </label>
+                  <input
+                    type="password"
+                    value={supabaseAnonKey}
+                    onChange={(e) => setSupabaseAnonKey(e.target.value)}
+                    placeholder={supabaseReady ? '•••••••• (deixe vazio p/ manter)' : 'eyJhbGciOiJIUzI1NiIs...'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-medium text-zinc-300">
+                    Supabase Service Role Key {serviceRoleReady && <span className="text-emerald-400">✓</span>}
+                  </label>
+                  <input
+                    type="password"
+                    value={supabaseServiceKey}
+                    onChange={(e) => setSupabaseServiceKey(e.target.value)}
+                    placeholder={serviceRoleReady ? '•••••••• (deixe vazio p/ manter)' : 'Opcional (rotas backend)'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-zinc-300">
+                      Google Places {placesReady && <span className="text-emerald-400">✓</span>}
+                    </label>
+                    <input
+                      type="password"
+                      value={placesApiKey}
+                      onChange={(e) => setPlacesApiKey(e.target.value)}
+                      placeholder={placesReady ? '•••• (salvo)' : 'Opcional (OSM grátis)'}
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-medium text-zinc-300">
+                      Nome da Agência
+                    </label>
+                    <input
+                      type="text"
+                      value={agencyName}
+                      onChange={(e) => setAgencyName(e.target.value)}
+                      placeholder="Agency OS"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-zinc-100"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end pt-1">
                 <button
                   type="submit"
                   disabled={savingEnv}
                   className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  {savingEnv ? 'Conectando...' : 'Conectar & Salvar Agora'}
+                  {savingEnv ? 'Conectando...' : 'Conectar & Salvar Tudo Agora'}
                 </button>
               </div>
             </div>

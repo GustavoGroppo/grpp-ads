@@ -24,7 +24,14 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     gemini_image_model: str = "imagen-3.0-generate-002"
 
+    openai_api_key: str = ""
+    openai_image_model: str = "gpt-image-1"
+
+    fal_api_key: str = ""
+    fal_image_model: str = "fal-ai/flux-pro/v1.1"
+
     pexels_api_key: str = ""
+    unsplash_access_key: str = ""
     google_places_api_key: str = ""
 
     google_ads_developer_token: str = ""

@@ -493,6 +493,7 @@ export const operationsService = {
     secondary_color: string
     accent_color: string
     logo_url: string
+    hero_image_url?: string
     style: LandingPageStyle
     use_ai: boolean
   }): Promise<LandingPageGenerateResult> {

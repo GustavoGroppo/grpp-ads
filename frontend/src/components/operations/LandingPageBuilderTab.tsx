@@ -53,6 +53,7 @@ export function LandingPageBuilderTab({
     selectedClient?.brand_colors.secondary || '#09090b',
   )
   const [logoUrl, setLogoUrl] = useState(selectedClient?.logo_url ?? '')
+  const [heroImageUrl, setHeroImageUrl] = useState('')
   const [style, setStyle] = useState<LandingPageStyle>('luxury_dark')
   const [useAi, setUseAi] = useState(true)
 
@@ -93,6 +94,7 @@ export function LandingPageBuilderTab({
         secondary_color: secondaryColor,
         accent_color: '#f4f4f5',
         logo_url: logoUrl.trim(),
+        hero_image_url: heroImageUrl.trim(),
         style,
         use_ai: useAi,
       })
@@ -243,6 +245,19 @@ export function LandingPageBuilderTab({
                   className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] text-zinc-400">
+                Foto de Destaque Hero (opcional — vazio exibe Formulário VIP)
+              </label>
+              <input
+                type="text"
+                value={heroImageUrl}
+                onChange={(e) => setHeroImageUrl(e.target.value)}
+                placeholder="https://... (deixe vazio p/ card interativo de WhatsApp)"
+                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100 placeholder:text-zinc-600"
+              />
             </div>
 
             <div>

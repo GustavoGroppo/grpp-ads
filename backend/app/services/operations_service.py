@@ -818,6 +818,7 @@ class LandingPageGenerateRequest(BaseModel):
     secondary_color: str = "#09090b"
     accent_color: str = "#f4f4f5"
     logo_url: str = ""
+    hero_image_url: str = ""
     style: str = "luxury_dark"  # "luxury_dark" | "clean_clinic" | "direct_conversion"
     use_ai: bool = True
 
@@ -841,10 +842,15 @@ class LandingPageGenerateResponse(BaseModel):
     whatsapp_pitch: str
 
 
-def _clean_wa_link(phone: str, client_name: str, offer: str) -> str:
+def _clean_wa_digits(phone: str) -> str:
     digits = "".join(ch for ch in (phone or "") if ch.isdigit())
     if digits and not digits.startswith("55") and len(digits) in (10, 11):
         digits = f"55{digits}"
+    return digits
+
+
+def _clean_wa_link(phone: str, client_name: str, offer: str) -> str:
+    digits = _clean_wa_digits(phone)
     msg = f"Olá! Vim pela página da {client_name} e gostaria de saber mais sobre {offer}."
     from urllib.parse import quote
     if digits:
@@ -859,32 +865,45 @@ def _render_landing_page_html(
     esc = html_lib.escape
     is_light = req.style == "clean_clinic"
     is_direct = req.style == "direct_conversion"
+    is_luxury = req.style == "luxury_dark"
 
-    bg_page = "#f8fafc" if is_light else "#09090b"
-    bg_card = "#ffffff" if is_light else "#111114"
-    bg_soft = "#f1f5f9" if is_light else "#18181b"
+    bg_page = "#f8fafc" if is_light else "#060608"
+    bg_card = "#ffffff" if is_light else "#0e0e12"
+    bg_soft = "#f1f5f9" if is_light else "#141419"
     text_main = "#0f172a" if is_light else "#fafafa"
     text_muted = "#475569" if is_light else "#a1a1aa"
-    border_col = "#e2e8f0" if is_light else "#27272a"
+    border_col = "#e2e8f0" if is_light else "rgba(255,255,255,0.09)"
+    glass_bg = "rgba(255,255,255,0.85)" if is_light else "rgba(18,18,24,0.78)"
 
     primary = req.primary_color if req.primary_color.startswith("#") else "#3b82f6"
-    wa_url = _clean_wa_link(
-        req.whatsapp_number,
-        req.client_name,
-        req.offer.strip() or req.niche,
-    )
+    offer_display = req.offer.strip() or req.niche.strip() or "Atendimento VIP"
+    wa_digits = _clean_wa_digits(req.whatsapp_number)
+    wa_url = _clean_wa_link(req.whatsapp_number, req.client_name, offer_display)
     city_badge = f" · {esc(req.city)}" if req.city.strip() else ""
+    heading_font = "'Playfair Display', Georgia, serif" if is_luxury else "'Plus Jakarta Sans', Inter, sans-serif"
+
     logo_html = (
-        f'<img src="{esc(req.logo_url)}" alt="{esc(req.client_name)}" class="h-9 w-9 rounded-lg object-cover border" style="border-color:{border_col}">'
+        f'<img src="{esc(req.logo_url)}" alt="{esc(req.client_name)}" class="h-10 w-10 rounded-xl object-cover border shadow-sm" style="border-color:{border_col}">'
         if req.logo_url.strip()
-        else f'<div class="h-9 w-9 rounded-lg flex items-center justify-center font-bold text-white text-sm" style="background:{primary}">{esc(req.client_name[:2].upper())}</div>'
+        else f'<div class="h-10 w-10 rounded-xl flex items-center justify-center font-extrabold text-white text-sm shadow-lg" style="background:linear-gradient(135deg, {primary}, {primary}aa)">{esc(req.client_name[:2].upper())}</div>'
     )
+
+    benefit_icons = [
+        '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
+        '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>',
+        '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z"/></svg>',
+        '<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>',
+    ]
 
     benefits_html = "\n".join(
         f"""
-        <div class="rounded-2xl p-6 border transition hover:-translate-y-0.5" style="background:{bg_card};border-color:{border_col}">
-          <div class="w-10 h-10 rounded-xl flex items-center justify-center mb-4 font-bold text-sm" style="background:{primary}22;color:{primary}">0{idx + 1}</div>
-          <h3 class="text-lg font-semibold mb-2" style="color:{text_main}">{esc(b.get('title', ''))}</h3>
+        <div class="group relative rounded-2xl p-6 border transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl"
+             style="background:{bg_card};border-color:{border_col}">
+          <div class="w-11 h-11 rounded-xl flex items-center justify-center mb-5 transition-transform group-hover:scale-110"
+               style="background:{primary}1a;color:{primary};border:1px solid {primary}33">
+            {benefit_icons[idx % len(benefit_icons)]}
+          </div>
+          <h3 class="text-lg font-bold mb-2 tracking-tight" style="color:{text_main}">{esc(b.get('title', ''))}</h3>
           <p class="text-sm leading-relaxed" style="color:{text_muted}">{esc(b.get('desc', ''))}</p>
         </div>"""
         for idx, b in enumerate(copy_data.benefits[:4])
@@ -892,57 +911,149 @@ def _render_landing_page_html(
 
     steps_html = "\n".join(
         f"""
-        <div class="flex gap-4 items-start rounded-2xl p-5 border" style="background:{bg_card};border-color:{border_col}">
-          <div class="shrink-0 w-9 h-9 rounded-full flex items-center justify-center font-bold text-sm text-white" style="background:{primary}">{idx + 1}</div>
-          <div>
-            <h4 class="font-semibold text-base" style="color:{text_main}">{esc(s.get('title', ''))}</h4>
-            <p class="text-sm mt-1" style="color:{text_muted}">{esc(s.get('desc', ''))}</p>
+        <div class="relative rounded-2xl p-6 border transition hover:border-opacity-60" style="background:{bg_card};border-color:{border_col}">
+          <div class="flex items-center gap-3 mb-3">
+            <span class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs text-white shadow-md" style="background:{primary}">0{idx + 1}</span>
+            <span class="text-[11px] font-semibold uppercase tracking-wider" style="color:{primary}">Etapa {idx + 1}</span>
           </div>
+          <h4 class="font-bold text-base mb-1.5" style="color:{text_main}">{esc(s.get('title', ''))}</h4>
+          <p class="text-sm leading-relaxed" style="color:{text_muted}">{esc(s.get('desc', ''))}</p>
         </div>"""
         for idx, s in enumerate(copy_data.steps[:3])
     )
 
     testimonials_html = "\n".join(
         f"""
-        <div class="rounded-2xl p-6 border" style="background:{bg_card};border-color:{border_col}">
-          <div class="text-amber-400 text-sm mb-3">★★★★★</div>
-          <p class="text-sm italic leading-relaxed mb-4" style="color:{text_main}">"{esc(t.get('quote', ''))}"</p>
-          <p class="text-xs font-semibold" style="color:{primary}">{esc(t.get('author', ''))}</p>
+        <div class="rounded-2xl p-6 border flex flex-col justify-between" style="background:{bg_card};border-color:{border_col}">
+          <div>
+            <div class="flex items-center justify-between mb-4">
+              <div class="text-amber-400 text-sm tracking-widest">★★★★★</div>
+              <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full" style="background:{primary}18;color:{primary}">Verificado</span>
+            </div>
+            <p class="text-sm leading-relaxed mb-5" style="color:{text_main}">&ldquo;{esc(t.get('quote', ''))}&rdquo;</p>
+          </div>
+          <div class="flex items-center gap-3 pt-4 border-t" style="border-color:{border_col}">
+            <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white" style="background:{primary}">{esc((t.get('author', 'CL')[:2]).upper())}</div>
+            <p class="text-xs font-semibold" style="color:{text_muted}">{esc(t.get('author', ''))}</p>
+          </div>
         </div>"""
         for t in copy_data.testimonials[:3]
     )
 
     faqs_html = "\n".join(
         f"""
-        <details class="group rounded-xl border p-4" style="background:{bg_card};border-color:{border_col}">
-          <summary class="cursor-pointer font-medium text-sm flex items-center justify-between" style="color:{text_main}">
+        <details class="group rounded-2xl border p-5 transition" style="background:{bg_card};border-color:{border_col}">
+          <summary class="cursor-pointer font-semibold text-sm flex items-center justify-between gap-4 list-none" style="color:{text_main}">
             <span>{esc(f.get('q', ''))}</span>
-            <span style="color:{primary}">+</span>
+            <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs shrink-0 transition-transform group-open:rotate-45" style="background:{primary}1a;color:{primary}">+</span>
           </summary>
-          <p class="mt-2.5 text-sm leading-relaxed" style="color:{text_muted}">{esc(f.get('a', ''))}</p>
+          <p class="mt-3 text-sm leading-relaxed" style="color:{text_muted}">{esc(f.get('a', ''))}</p>
         </details>"""
         for f in copy_data.faqs[:4]
     )
 
-    hero_align = "text-left" if is_direct else "text-center mx-auto"
-    hero_width = "max-w-4xl" if is_direct else "max-w-3xl"
+    top_ribbon = (
+        f"""
+        <div class="text-center text-[11px] sm:text-xs font-medium py-2 px-4 text-white" style="background:linear-gradient(90deg, {primary}, {primary}cc)">
+          ⚡ Atendimento rápido hoje{city_badge} · Resposta imediata pelo WhatsApp para {esc(offer_display)}
+        </div>"""
+        if is_direct
+        else ""
+    )
+
+    if req.hero_image_url.strip():
+        hero_right_html = f"""
+        <div class="relative">
+          <div class="relative rounded-3xl overflow-hidden border shadow-2xl aspect-[4/5] sm:aspect-square lg:aspect-[4/4.3]" style="border-color:{border_col}">
+            <img src="{esc(req.hero_image_url.strip())}" alt="{esc(req.client_name)}" class="w-full h-full object-cover">
+            <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent"></div>
+            <div class="absolute bottom-5 left-5 right-5 rounded-2xl p-4 backdrop-blur-md border" style="background:rgba(10,10,14,0.72);border-color:rgba(255,255,255,0.14)">
+              <div class="flex items-center justify-between gap-3">
+                <div>
+                  <p class="text-[11px] uppercase tracking-wider font-semibold" style="color:{primary}">Atendimento Exclusivo</p>
+                  <p class="text-sm font-bold text-white">{esc(req.client_name)}</p>
+                </div>
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+                  <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Online agora
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>"""
+    else:
+        hero_right_html = f"""
+        <div class="relative">
+          <div class="absolute -inset-4 rounded-3xl blur-2xl opacity-25 pointer-events-none" style="background:{primary}"></div>
+          <div class="relative rounded-3xl border p-6 sm:p-7 shadow-2xl backdrop-blur-xl space-y-5" style="background:{glass_bg};border-color:{border_col}">
+            <div class="flex items-center justify-between border-b pb-4" style="border-color:{border_col}">
+              <div class="flex items-center gap-3">
+                {logo_html}
+                <div>
+                  <p class="text-sm font-bold" style="color:{text_main}">Atendimento VIP · {esc(req.client_name)}</p>
+                  <p class="text-[11px] text-emerald-400 font-medium flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span> Equipe disponível no WhatsApp
+                  </p>
+                </div>
+              </div>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-lg" style="background:{primary}1a;color:{primary}">4.9 ★</span>
+            </div>
+
+            <div class="space-y-3">
+              <p class="text-xs font-semibold uppercase tracking-wider" style="color:{text_muted}">Solicite seu atendimento em 30 segundos</p>
+              <form id="waHeroForm" class="space-y-3">
+                <input id="waNome" type="text" required placeholder="Seu nome completo"
+                       class="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none"
+                       style="background:{bg_soft};border-color:{border_col};color:{text_main}">
+                <input id="waTel" type="tel" required placeholder="Seu WhatsApp (DDD + número)"
+                       class="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none"
+                       style="background:{bg_soft};border-color:{border_col};color:{text_main}">
+                <input id="waAssunto" type="text" value="{esc(offer_display)}" placeholder="O que você procura?"
+                       class="w-full rounded-xl border px-3.5 py-2.5 text-sm outline-none"
+                       style="background:{bg_soft};border-color:{border_col};color:{text_main}">
+                <button type="submit"
+                        class="w-full rounded-xl py-3.5 px-5 text-sm font-bold text-white shadow-xl transition hover:opacity-95 cursor-pointer"
+                        style="background:linear-gradient(135deg, {primary}, {primary}dd)">
+                  {esc(copy_data.hero_cta)} &rarr;
+                </button>
+              </form>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 pt-2 text-center border-t" style="border-color:{border_col}">
+              <div>
+                <p class="text-sm font-extrabold" style="color:{text_main}">&lt; 5 min</p>
+                <p class="text-[10px]" style="color:{text_muted}">Resposta</p>
+              </div>
+              <div>
+                <p class="text-sm font-extrabold" style="color:{text_main}">4.9 ★</p>
+                <p class="text-[10px]" style="color:{text_muted}">Avaliação</p>
+              </div>
+              <div>
+                <p class="text-sm font-extrabold" style="color:{text_main}">100%</p>
+                <p class="text-[10px]" style="color:{text_muted}">Personalizado</p>
+              </div>
+            </div>
+          </div>
+        </div>"""
 
     return f"""<!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" class="scroll-smooth">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>{esc(req.client_name)} | {esc(req.offer.strip() or req.niche)}</title>
+  <title>{esc(req.client_name)} | {esc(offer_display)}</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <style>
-    body {{ font-family: 'Inter', system-ui, -apple-system, sans-serif; background: {bg_page}; color: {text_main}; }}
+    body {{ font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; background: {bg_page}; color: {text_main}; }}
+    h1, h2, .font-display {{ font-family: {heading_font}; }}
   </style>
 </head>
-<body class="antialiased selection:bg-blue-500 selection:text-white">
-  <!-- Navbar -->
-  <header class="sticky top-0 z-40 backdrop-blur-md border-b" style="background:{bg_page}dd;border-color:{border_col}">
+<body class="antialiased pb-20 sm:pb-0">
+  {top_ribbon}
+
+  <!-- Navbar Glass -->
+  <header class="sticky top-0 z-40 backdrop-blur-xl border-b" style="background:{bg_page}d9;border-color:{border_col}">
     <div class="max-w-6xl mx-auto px-5 py-3.5 flex items-center justify-between gap-4">
       <div class="flex items-center gap-3">
         {logo_html}
@@ -951,55 +1062,70 @@ def _render_landing_page_html(
           <span class="text-[11px]" style="color:{text_muted}">{esc(req.niche)}{city_badge}</span>
         </div>
       </div>
+      <nav class="hidden md:flex items-center gap-6 text-xs font-medium" style="color:{text_muted}">
+        <a href="#diferenciais" class="hover:opacity-80">Diferenciais</a>
+        <a href="#como-funciona" class="hover:opacity-80">Como Funciona</a>
+        <a href="#depoimentos" class="hover:opacity-80">Avaliações</a>
+        <a href="#faq" class="hover:opacity-80">Dúvidas</a>
+      </nav>
       <a href="{esc(wa_url)}" target="_blank" rel="noopener"
-         class="inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-lg transition hover:opacity-90"
+         class="inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold text-white shadow-lg transition hover:scale-[1.02]"
          style="background:{primary}">
         {esc(copy_data.hero_cta)}
       </a>
     </div>
   </header>
 
-  <!-- Hero -->
-  <section class="relative overflow-hidden py-16 sm:py-24 px-5">
-    <div class="absolute inset-0 pointer-events-none opacity-20"
-         style="background: radial-gradient(circle at 50% 0%, {primary}, transparent 65%);"></div>
-    <div class="relative max-w-6xl mx-auto">
-      <div class="{hero_width} {hero_align}">
-        <span class="inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-semibold mb-5 border"
-              style="background:{primary}18;color:{primary};border-color:{primary}44">
+  <!-- Hero Split 2 Colunas -->
+  <section class="relative overflow-hidden py-14 sm:py-20 px-5">
+    <div class="absolute -top-24 left-1/2 -translate-x-1/2 w-[780px] h-[420px] rounded-full blur-3xl opacity-20 pointer-events-none"
+         style="background: radial-gradient(circle, {primary}, transparent 70%);"></div>
+    <div class="relative max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+      <div class="lg:col-span-7 space-y-6">
+        <span class="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold border"
+              style="background:{primary}15;color:{primary};border-color:{primary}40">
           ★ {esc(copy_data.hero_badge)}
         </span>
-        <h1 class="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight mb-5">
+        <h1 class="text-3xl sm:text-5xl lg:text-[52px] font-extrabold tracking-tight leading-[1.12]">
           {esc(copy_data.hero_headline)}
         </h1>
-        <p class="text-base sm:text-lg leading-relaxed mb-8" style="color:{text_muted}">
+        <p class="text-base sm:text-lg leading-relaxed max-w-2xl" style="color:{text_muted}">
           {esc(copy_data.hero_subheadline)}
         </p>
-        <div class="flex flex-wrap items-center {'justify-start' if is_direct else 'justify-center'} gap-3">
+        <div class="flex flex-wrap items-center gap-3 pt-1">
           <a href="{esc(wa_url)}" target="_blank" rel="noopener"
-             class="inline-flex items-center justify-center rounded-xl px-7 py-3.5 text-sm sm:text-base font-semibold text-white shadow-xl transition hover:scale-[1.02]"
-             style="background:{primary}">
+             class="inline-flex items-center justify-center rounded-xl px-7 py-4 text-sm sm:text-base font-bold text-white shadow-2xl transition hover:scale-[1.02]"
+             style="background:linear-gradient(135deg, {primary}, {primary}dd)">
             {esc(copy_data.hero_cta)} &rarr;
           </a>
           <a href="#como-funciona"
-             class="inline-flex items-center justify-center rounded-xl px-6 py-3.5 text-sm font-medium border transition"
+             class="inline-flex items-center justify-center rounded-xl px-6 py-4 text-sm font-semibold border transition hover:opacity-80"
              style="border-color:{border_col};background:{bg_card};color:{text_main}">
-            Ver como funciona
+            Entender o atendimento
           </a>
         </div>
-        <p class="mt-4 text-xs" style="color:{text_muted}">
-          Atendimento rápido pelo WhatsApp · Sem compromisso · {esc(req.client_name)}
-        </p>
+        <div class="flex flex-wrap items-center gap-4 pt-2 text-xs" style="color:{text_muted}">
+          <div class="flex -space-x-2">
+            <span class="w-7 h-7 rounded-full border-2 flex items-center justify-center text-[10px] font-bold text-white" style="background:{primary};border-color:{bg_page}">MS</span>
+            <span class="w-7 h-7 rounded-full border-2 flex items-center justify-center text-[10px] font-bold text-white bg-emerald-600" style="border-color:{bg_page}">RM</span>
+            <span class="w-7 h-7 rounded-full border-2 flex items-center justify-center text-[10px] font-bold text-white bg-amber-600" style="border-color:{bg_page}">CF</span>
+          </div>
+          <span><strong style="color:{text_main}">4.9/5 estrelas</strong> · Atendimento ágil pelo WhatsApp</span>
+        </div>
+      </div>
+
+      <div class="lg:col-span-5">
+        {hero_right_html}
       </div>
     </div>
   </section>
 
   <!-- Diferenciais -->
-  <section class="py-14 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
+  <section id="diferenciais" class="py-16 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
     <div class="max-w-6xl mx-auto">
-      <div class="text-center max-w-2xl mx-auto mb-10">
-        <span class="text-xs font-semibold uppercase tracking-wider" style="color:{primary}">Por que escolher a {esc(req.client_name)}</span>
-        <h2 class="text-2xl sm:text-3xl font-bold mt-2">Estrutura pensada para o seu resultado</h2>
+      <div class="max-w-2xl mb-10">
+        <span class="text-xs font-bold uppercase tracking-widest" style="color:{primary}">Diferenciais Exclusivos</span>
+        <h2 class="text-2xl sm:text-4xl font-bold mt-2 tracking-tight">Por que escolher a {esc(req.client_name)}</h2>
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         {benefits_html}
@@ -1007,25 +1133,47 @@ def _render_landing_page_html(
     </div>
   </section>
 
-  <!-- Passo a Passo -->
-  <section id="como-funciona" class="py-16 px-5 border-t" style="border-color:{border_col}">
-    <div class="max-w-4xl mx-auto">
-      <div class="text-center mb-10">
-        <span class="text-xs font-semibold uppercase tracking-wider" style="color:{primary}">Atendimento Simples</span>
-        <h2 class="text-2xl sm:text-3xl font-bold mt-2">Como funciona em 3 passos</h2>
+  <!-- Comparativo Exclusivo -->
+  <section class="py-16 px-5 border-t" style="border-color:{border_col}">
+    <div class="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div class="rounded-2xl p-6 border" style="background:{bg_card};border-color:{border_col}">
+        <p class="text-xs font-bold uppercase tracking-wider text-rose-400 mb-4">✕ O que você evita aqui</p>
+        <ul class="space-y-3 text-sm" style="color:{text_muted}">
+          <li>• Demora para responder no WhatsApp e falta de clareza</li>
+          <li>• Atendimento genérico sem entender sua necessidade</li>
+          <li>• Surpresas de valores ou prazos no meio do caminho</li>
+        </ul>
       </div>
-      <div class="space-y-4">
+      <div class="rounded-2xl p-6 border relative overflow-hidden" style="background:{bg_card};border-color:{primary}66">
+        <p class="text-xs font-bold uppercase tracking-wider mb-4" style="color:{primary}">✓ Padrão {esc(req.client_name)}</p>
+        <ul class="space-y-3 text-sm font-medium" style="color:{text_main}">
+          <li>✓ Atendimento ágil, próximo e 100% consultivo</li>
+          <li>✓ Solução sob medida em {esc(offer_display)}</li>
+          <li>✓ Transparência total e suporte do início ao fim</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Passo a Passo -->
+  <section id="como-funciona" class="py-16 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
+    <div class="max-w-6xl mx-auto">
+      <div class="text-center max-w-2xl mx-auto mb-10">
+        <span class="text-xs font-bold uppercase tracking-widest" style="color:{primary}">Sem Burocracia</span>
+        <h2 class="text-2xl sm:text-4xl font-bold mt-2">Como funciona em 3 passos simples</h2>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
         {steps_html}
       </div>
     </div>
   </section>
 
   <!-- Prova Social -->
-  <section class="py-16 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
+  <section id="depoimentos" class="py-16 px-5 border-t" style="border-color:{border_col}">
     <div class="max-w-6xl mx-auto">
-      <div class="text-center mb-10">
-        <span class="text-xs font-semibold uppercase tracking-wider" style="color:{primary}">Clientes Satisfeitos</span>
-        <h2 class="text-2xl sm:text-3xl font-bold mt-2">Quem já confiou recomenda</h2>
+      <div class="text-center max-w-2xl mx-auto mb-10">
+        <span class="text-xs font-bold uppercase tracking-widest" style="color:{primary}">Prova Social</span>
+        <h2 class="text-2xl sm:text-4xl font-bold mt-2">Clientes reais que recomendam</h2>
       </div>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
         {testimonials_html}
@@ -1034,10 +1182,11 @@ def _render_landing_page_html(
   </section>
 
   <!-- FAQ -->
-  <section class="py-16 px-5 border-t" style="border-color:{border_col}">
+  <section id="faq" class="py-16 px-5 border-t" style="border-color:{border_col};background:{bg_soft}66">
     <div class="max-w-3xl mx-auto">
       <div class="text-center mb-8">
-        <h2 class="text-2xl font-bold">Dúvidas Frequentes</h2>
+        <span class="text-xs font-bold uppercase tracking-widest" style="color:{primary}">Tire suas dúvidas</span>
+        <h2 class="text-2xl sm:text-3xl font-bold mt-2">Perguntas Frequentes</h2>
       </div>
       <div class="space-y-3">
         {faqs_html}
@@ -1047,23 +1196,55 @@ def _render_landing_page_html(
 
   <!-- CTA Final -->
   <section class="py-16 px-5 border-t" style="border-color:{border_col}">
-    <div class="max-w-4xl mx-auto rounded-3xl p-8 sm:p-12 text-center border"
-         style="background:linear-gradient(135deg, {primary}22, {bg_card});border-color:{primary}55">
-      <h2 class="text-2xl sm:text-3xl font-bold mb-3">Pronto para dar o próximo passo?</h2>
-      <p class="text-sm sm:text-base mb-6 max-w-xl mx-auto" style="color:{text_muted}">
-        Fale agora com a equipe da {esc(req.client_name)} pelo WhatsApp e receba um atendimento personalizado.
+    <div class="max-w-4xl mx-auto rounded-3xl p-8 sm:p-14 text-center border relative overflow-hidden"
+         style="background:linear-gradient(135deg, {primary}26, {bg_card});border-color:{primary}55">
+      <h2 class="text-2xl sm:text-4xl font-bold mb-4">Pronto para falar com a {esc(req.client_name)}?</h2>
+      <p class="text-sm sm:text-base mb-8 max-w-xl mx-auto" style="color:{text_muted}">
+        Clique no botão abaixo e receba atendimento prioritário agora mesmo pelo WhatsApp.
       </p>
       <a href="{esc(wa_url)}" target="_blank" rel="noopener"
-         class="inline-flex items-center justify-center rounded-xl px-8 py-4 text-base font-semibold text-white shadow-xl transition hover:scale-[1.02]"
+         class="inline-flex items-center justify-center rounded-xl px-8 py-4 text-base font-bold text-white shadow-2xl transition hover:scale-[1.03]"
          style="background:{primary}">
-        {esc(copy_data.hero_cta)}
+        {esc(copy_data.hero_cta)} &rarr;
       </a>
     </div>
   </section>
 
   <footer class="border-t py-8 px-5 text-center text-xs" style="border-color:{border_col};color:{text_muted}">
-    © {datetime.datetime.now().year} {esc(req.client_name)} · {esc(req.niche)}{city_badge} · Todos os direitos reservados.
+    © {datetime.datetime.now().year} {esc(req.client_name)} · {esc(req.niche)}{city_badge} · Página demonstrativa exclusiva.
   </footer>
+
+  <!-- Botão Flutuante WhatsApp -->
+  <a href="{esc(wa_url)}" target="_blank" rel="noopener" aria-label="Falar no WhatsApp"
+     class="hidden sm:flex fixed bottom-6 right-6 z-50 h-14 w-14 rounded-full items-center justify-center text-white shadow-2xl transition hover:scale-110"
+     style="background:#16a34a">
+    <svg class="w-7 h-7" fill="currentColor" viewBox="0 0 24 24"><path d="M20.52 3.48A11.86 11.86 0 0012.06 0C5.5 0 .16 5.34.16 11.9c0 2.1.55 4.15 1.6 5.96L0 24l6.33-1.66a11.86 11.86 0 005.73 1.46h.01c6.56 0 11.9-5.34 11.9-11.9 0-3.18-1.24-6.17-3.45-8.42zM12.07 21.8h-.01a9.86 9.86 0 01-5.03-1.38l-.36-.21-3.76.99 1-3.66-.24-.38a9.87 9.87 0 01-1.51-5.26c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.12 1.03 6.99 2.9a9.83 9.83 0 012.9 6.99c0 5.45-4.44 9.9-9.88 9.9zm5.42-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.05 1.03-1.05 2.5 0 1.48 1.08 2.9 1.23 3.1.15.2 2.12 3.24 5.14 4.54.72.31 1.28.5 1.72.64.72.23 1.38.2 1.9.12.58-.09 1.76-.72 2.01-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35z"/></svg>
+  </a>
+
+  <!-- Barra Fixa Mobile -->
+  <div class="sm:hidden fixed bottom-0 inset-x-0 z-50 p-3 border-t backdrop-blur-lg" style="background:{bg_page}ee;border-color:{border_col}">
+    <a href="{esc(wa_url)}" target="_blank" rel="noopener"
+       class="block w-full text-center rounded-xl py-3.5 text-sm font-bold text-white shadow-xl"
+       style="background:{primary}">
+      {esc(copy_data.hero_cta)}
+    </a>
+  </div>
+
+  <script>
+    (function() {{
+      var form = document.getElementById('waHeroForm');
+      if (!form) return;
+      form.addEventListener('submit', function(e) {{
+        e.preventDefault();
+        var nome = (document.getElementById('waNome') || {{}}).value || '';
+        var tel = (document.getElementById('waTel') || {{}}).value || '';
+        var assunto = (document.getElementById('waAssunto') || {{}}).value || '';
+        var text = 'Olá! Meu nome é ' + nome + ' (' + tel + '). Vim pela página da {esc(req.client_name)} e tenho interesse em: ' + assunto;
+        var base = '{("https://wa.me/" + wa_digits) if wa_digits else "https://wa.me/"}';
+        window.open(base + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+      }});
+    }})();
+  </script>
 </body>
 </html>"""
 

@@ -284,6 +284,12 @@ export interface BrandExtractResult {
 }
 
 export type LandingPageStyle = 'luxury_dark' | 'clean_clinic' | 'direct_conversion'
+export type LandingPageVisualMode = 'auto' | 'ai' | 'stock' | 'none'
+export type LovablePresetType =
+  | 'matched'
+  | 'luxury_editorial'
+  | 'clean_minimal'
+  | 'high_conversion'
 
 export interface LandingPageGenerateResult {
   is_mock_ai: boolean
@@ -299,6 +305,10 @@ export interface LandingPageGenerateResult {
     faqs: Array<{ q: string; a: string }>
   }
   html_code: string
+  preview_image_data_url?: string
+  mobile_image_data_url?: string
+  visual_sources_used?: string[]
+  lovable_prompt?: string
   whatsapp_pitch: string
   why_landing_page_sells?: string
   element_explanations?: Array<{
@@ -307,6 +317,18 @@ export interface LandingPageGenerateResult {
     how_it_converts: string
   }>
   client_explanation_whatsapp?: string
+}
+
+export interface LandingPageRenderImageResult {
+  ok: boolean
+  image_data_url: string
+  viewport: 'desktop' | 'mobile' | string
+  error?: string
+}
+
+export interface LandingPageLovablePromptResult {
+  lovable_prompt: string
+  is_mock_ai: boolean
 }
 
 export interface AdGroupPlan {
@@ -433,6 +455,8 @@ declare global {
     agencyDesktop?: {
       isDesktopApp?: boolean
       platform?: string
+      captureHtmlToPng?: (payload: { html: string; width: number }) => Promise<string>
+      copyPngToClipboard?: (dataUrl: string) => Promise<boolean>
     }
   }
 }

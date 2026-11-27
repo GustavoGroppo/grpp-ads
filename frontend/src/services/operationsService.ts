@@ -6,7 +6,11 @@ import type {
   ChecklistTask,
   Client,
   LandingPageGenerateResult,
+  LandingPageLovablePromptResult,
+  LandingPageRenderImageResult,
   LandingPageStyle,
+  LandingPageVisualMode,
+  LovablePresetType,
   MetricSnapshot,
   ProposalRequestPayload,
   ProposalResponseData,
@@ -496,17 +500,72 @@ export const operationsService = {
     logo_url: string
     hero_image_url?: string
     style: LandingPageStyle
+    visual_mode?: LandingPageVisualMode
+    lovable_preset?: LovablePresetType
+    lovable_notes?: string
     use_ai: boolean
   }): Promise<LandingPageGenerateResult> {
     const resp = await fetch(`${API_BASE_URL}/api/operations/landing-page/generate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(params),
-      signal: AbortSignal.timeout(25000),
+      signal: AbortSignal.timeout(90000),
     })
     if (!resp.ok) {
       throw new Error(`Erro HTTP ${resp.status} ao gerar modelo de Landing Page.`)
     }
     return (await resp.json()) as LandingPageGenerateResult
+  },
+
+  async renderLandingPageImage(params: {
+    html_code: string
+    viewport: 'desktop' | 'mobile'
+  }): Promise<LandingPageRenderImageResult> {
+    try {
+      const resp = await fetch(`${API_BASE_URL}/api/operations/landing-page/render-image`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+        signal: AbortSignal.timeout(30000),
+      })
+      if (resp.ok) {
+        return (await resp.json()) as LandingPageRenderImageResult
+      }
+    } catch {
+      // Fallback handled on caller side
+    }
+    return { ok: false, image_data_url: '', viewport: params.viewport }
+  },
+
+  async rebuildLovablePrompt(params: {
+    client_name: string
+    niche: string
+    city: string
+    offer: string
+    target_audience: string
+    whatsapp_number: string
+    instagram_handle?: string
+    primary_color: string
+    secondary_color: string
+    logo_url: string
+    style: LandingPageStyle
+    lovable_preset: LovablePresetType
+    lovable_notes: string
+    hero_headline?: string
+    hero_subheadline?: string
+    hero_cta?: string
+    benefits?: Array<{ title: string; desc: string }>
+    use_ai: boolean
+  }): Promise<LandingPageLovablePromptResult> {
+    const resp = await fetch(`${API_BASE_URL}/api/operations/landing-page/lovable-prompt`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+      signal: AbortSignal.timeout(30000),
+    })
+    if (!resp.ok) {
+      throw new Error(`Erro HTTP ${resp.status} ao atualizar prompt do Lovable.`)
+    }
+    return (await resp.json()) as LandingPageLovablePromptResult
   },
 }

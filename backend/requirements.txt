@@ -8,6 +8,8 @@ supabase>=2.10.0
 google-genai>=1.0.0
 beautifulsoup4>=4.12.3
 fpdf2>=2.8.1
+pillow>=10.0.0
+websockets>=13.0
 # pandas>=2.2.0
 # Fase 2/3 (Google Ads / GA4 / Vídeo):
 # google-ads>=25.0.0

@@ -9,15 +9,23 @@ from app.services.ads_generator_service import (
     evaluate_campaign_health,
     generate_google_ads_campaign,
 )
+from app.services.landing_page_service import (
+    LandingPageGenerateRequest,
+    LandingPageGenerateResponse,
+    LandingPageLovablePromptRequest,
+    LandingPageLovablePromptResponse,
+    LandingPageRenderImageRequest,
+    LandingPageRenderImageResponse,
+    capture_html_to_png_data_url,
+    generate_landing_page_model,
+    regenerate_lovable_prompt_only,
+)
 from app.services.operations_service import (
     BrandExtractRequest,
     BrandExtractResponse,
-    LandingPageGenerateRequest,
-    LandingPageGenerateResponse,
     SiteMonitorResult,
     SiteMonitorTarget,
     extract_brand_from_site,
-    generate_landing_page_model,
     monitor_websites_batch,
 )
 from app.services.proposal_service import (
@@ -48,6 +56,37 @@ async def create_landing_page_model(
     payload: LandingPageGenerateRequest,
 ) -> LandingPageGenerateResponse:
     return await generate_landing_page_model(payload)
+
+
+@router.post("/landing-page/render-image", response_model=LandingPageRenderImageResponse)
+async def render_landing_page_image(
+    payload: LandingPageRenderImageRequest,
+) -> LandingPageRenderImageResponse:
+    width = 420 if payload.viewport == "mobile" else 1240
+    scale = 2.0 if payload.viewport == "mobile" else 1.35
+    data_url = await capture_html_to_png_data_url(
+        payload.html_code,
+        width=width,
+        scale=scale,
+    )
+    if not data_url:
+        return LandingPageRenderImageResponse(
+            ok=False,
+            viewport=payload.viewport,
+            error="Motor Chromium/Edge headless não disponível neste servidor; usando captura local do navegador.",
+        )
+    return LandingPageRenderImageResponse(
+        ok=True,
+        image_data_url=data_url,
+        viewport=payload.viewport,
+    )
+
+
+@router.post("/landing-page/lovable-prompt", response_model=LandingPageLovablePromptResponse)
+async def rebuild_lovable_prompt(
+    payload: LandingPageLovablePromptRequest,
+) -> LandingPageLovablePromptResponse:
+    return await regenerate_lovable_prompt_only(payload)
 
 
 @router.post("/ads-campaign", response_model=AdsCampaignPlan)

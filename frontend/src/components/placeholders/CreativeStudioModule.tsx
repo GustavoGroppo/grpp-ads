@@ -908,7 +908,7 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
               Estúdio Criativo Pro &amp; Modelo de Landing Page
             </h1>
             <p className="mt-1 text-sm text-zinc-400">
-              Gere protótipos completos de Landing Page com as cores do cliente para baixar e enviar para aprovação.
+              Gere uma imagem única completa (.PNG) de como ficaria toda a página, Prompt pronto para o Lovable e Explicação comercial para o cliente.
             </p>
           </div>
           <div className="inline-flex rounded-lg border border-zinc-800 bg-[#111114] p-1">

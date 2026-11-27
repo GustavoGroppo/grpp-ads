@@ -1,7 +1,8 @@
-const { app, BrowserWindow, Menu, nativeTheme, shell } = require('electron')
+const { app, BrowserWindow, Menu, clipboard, ipcMain, nativeImage, nativeTheme, shell } = require('electron')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const http = require('node:http')
+const os = require('node:os')
 const path = require('node:path')
 
 nativeTheme.themeSource = 'dark'
@@ -150,6 +151,91 @@ async function createWindow() {
     }
   }
 }
+
+ipcMain.handle('agency:copy-png-clipboard', async (_event, dataUrl) => {
+  try {
+    if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/')) {
+      return false
+    }
+    const img = nativeImage.createFromDataURL(dataUrl)
+    if (img.isEmpty()) return false
+    clipboard.writeImage(img)
+    return true
+  } catch {
+    return false
+  }
+})
+
+ipcMain.handle('agency:capture-html-png', async (_event, payload) => {
+  const htmlCode = typeof payload?.html === 'string' ? payload.html : ''
+  const viewportWidth = Number(payload?.width) || 1240
+  if (!htmlCode) return ''
+
+  const tmpFile = path.join(
+    os.tmpdir(),
+    `agency-lp-${Date.now()}-${Math.random().toString(16).slice(2)}.html`,
+  )
+  let captureWin = null
+  try {
+    fs.writeFileSync(tmpFile, htmlCode, 'utf-8')
+    captureWin = new BrowserWindow({
+      show: false,
+      width: viewportWidth,
+      height: 900,
+      enableLargerThanScreen: true,
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+      },
+    })
+    await captureWin.loadFile(tmpFile)
+    const fullHeight = await captureWin.webContents.executeJavaScript(`
+      (async () => {
+        if (document.fonts && document.fonts.ready) {
+          try { await Promise.race([document.fonts.ready, new Promise(r => setTimeout(r, 2000))]) } catch {}
+        }
+        const imgs = Array.from(document.images || [])
+        await Promise.race([
+          Promise.all(imgs.map(i => i.complete ? Promise.resolve() : new Promise(r => { i.onload = r; i.onerror = r }))),
+          new Promise(r => setTimeout(r, 2000)),
+        ])
+        return Math.min(Math.max(document.documentElement.scrollHeight, document.body.scrollHeight), 9500)
+      })()
+    `)
+    captureWin.webContents.debugger.attach('1.3')
+    await captureWin.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', {
+      width: viewportWidth,
+      height: Number(fullHeight) || 2800,
+      deviceScaleFactor: viewportWidth < 600 ? 2 : 1.2,
+      mobile: viewportWidth < 600,
+    })
+    await new Promise((r) => setTimeout(r, 120))
+    const shot = await captureWin.webContents.debugger.sendCommand('Page.captureScreenshot', {
+      format: 'png',
+      captureBeyondViewport: true,
+      fromSurface: true,
+    })
+    return shot?.data ? `data:image/png;base64,${shot.data}` : ''
+  } catch {
+    return ''
+  } finally {
+    try {
+      captureWin?.webContents?.debugger?.detach()
+    } catch {
+      // Ignore detach failure
+    }
+    try {
+      captureWin?.destroy()
+    } catch {
+      // Ignore destroy failure
+    }
+    try {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile)
+    } catch {
+      // Ignore temp delete failure
+    }
+  }
+})
 
 app.whenReady().then(() => {
   void createWindow()

@@ -828,16 +828,24 @@ async def search_stock_photos(req: StockPhotoSearchRequest) -> StockPhotoSearchR
 
         # 4. Fallback Openverse (100% sem chave, fotos CC comerciais)
         try:
-            resp = await client.get(
-                "https://api.openverse.org/v1/images/",
-                params={
-                    "q": query,
-                    "license_type": "commercial",
-                    "page_size": 9,
-                },
-            )
-            if resp.status_code == 200:
-                items = resp.json().get("results", [])
+            short_terms = [w for w in query.split() if len(w) > 3][:2]
+            short_q = " ".join(short_terms) if short_terms else query
+            items = []
+            for candidate_q in (query, short_q):
+                resp = await client.get(
+                    "https://api.openverse.org/v1/images/",
+                    params={
+                        "q": candidate_q,
+                        "license_type": "commercial",
+                        "page_size": 9,
+                    },
+                    headers={"User-Agent": "AgencyOS/1.0 (+https://github.com/GustavoGroppo/grpp-ads)"},
+                )
+                if resp.status_code == 200:
+                    items = resp.json().get("results", [])
+                    if items:
+                        break
+            if items:
                 photos = [
                     StockPhotoItem(
                         id=str(item.get("id") or idx),

@@ -1,6 +1,6 @@
 ---
 name: landing-page-cro
-description: Arquitetura de Landing Pages de altíssimo impacto visual e conversão (CRO) para negócios locais e clientes de agência, com vitrine Instagram, WhatsApp flutuante, Bento Grid e dossiê explicativo comercial para enviar ao cliente.
+description: Arquitetura de Landing Pages de altíssimo impacto visual e conversão (CRO) para negócios locais e clientes de agência, com vitrine Instagram, WhatsApp flutuante, entrega em imagem única completa (.PNG), gerador de prompt para Lovable e dossiê explicativo comercial para enviar ao cliente.
 ---
 
 # Landing Page Pro & CRO Skill (Agency OS)
@@ -15,25 +15,24 @@ Toda decisão visual e de copy deve responder à equação:
 Taxa de Conversão = Desejo Claro - (Esforço + Confusão)
 ```
 
-- **Aumentar Desejo:** Headline específica com benefício real + prova social quantitativa + comparativo claro.
-- **Reduzir Esforço:** Formulário curto (máx. 3 campos) + Botão Flutuante do WhatsApp visível a qualquer momento + barra fixa no celular.
+- **Aumentar Desejo:** Headline específica com benefício real + prova fotográfica coerente do nicho + prova social quantitativa + comparativo claro.
+- **Reduzir Esforço:** Barra horizontal de pré-atendimento (máx. 3 campos) + Botão Flutuante do WhatsApp visível em qualquer altura da página.
 - **Eliminar Confusão:** Uma única meta de conversão (falar/agendar no WhatsApp), sem menus cheios de distrações saindo da página.
 
 ## 2. Arquitetura Obrigatória (7 Blocos que Vendem Mais)
 
-1. **Barra de Contexto / Demonstração**: Deixa claro quando é protótipo ilustrativo de potencial para aprovação do cliente (ou urgência real de atendimento na versão final).
-2. **Hero Split Assimétrico (Regra dos 50% do Tempo)**:
-   - **Esquerda**: Eyebrow tipográfico limpo (sem pills genéricos piscando), Headline `Proposta de Valor + Gancho` que passa no teste dos 5 segundos, Subtítulo direto (1–2 linhas), Botão CTA narrativo (`[Verbo de Ação] + [O que ganha]`) + micro-copy redutor de ansiedade logo abaixo do botão.
-   - **Direita**: Card VIP Glassmorphism com **Formulário de Pré-Qualificação (Nome, WhatsApp, Interesse)** que já abre o WhatsApp com mensagem montada, ou fotografia Hero profissional com selo de atendimento online.
-3. **Bento Grid de Diferenciais (Escaneabilidade em F/Z)**: Cards assimétricos focados em resultados reais e quebra da objeção #1, evitando ícones genéricos sem propósito.
-4. **Vitrine Integrada do Instagram (`@perfil`)**: Demonstração visual conectando a Landing Page ao Instagram da marca (botão para seguir/Direct + grid editorial ilustrativo), provando para o visitante que o negócio é real, ativo e confiável.
-5. **Comparativo de Decisão (*O que evitar × Padrão da Marca*) + Jornada em 3 Passos (`01`, `02`, `03`)**: Justifica valor agregado acima de concorrentes mais baratos e mostra como o atendimento funciona sem atrito.
-6. **Prova Social Verificada + FAQ Anti-Objeção**: Depoimentos específicos + respostas diretas às 4 maiores travas antes da compra (preço/condições, prazo/horário, garantia, localização).
-7. **Botão Flutuante do WhatsApp (Desktop & Mobile)** + **CTA Final de Fechamento**: Elimina perda de leads quentes que decidem chamar no meio da leitura.
+1. **Frame de Apresentação Demonstrativa**: Deixa transparente para o cliente que o modelo ilustra o potencial visual/comercial com a marca dele antes da inserção de fotos e números definitivos.
+2. **Hero Split Cinematográfico**:
+   - **Esquerda**: Eyebrow limpa, Headline `Proposta de Valor + Gancho`, Subtítulo direto, CTA primário + KPIs rápidos (`4.9★`, `<5 min`).
+   - **Direita**: Fotografia real/IA do segmento em moldura editorial com selo flutuante *"WhatsApp Online Agora"*.
+3. **Barra VIP de Pré-Qualificação (Nome, WhatsApp, Interesse)**: Direciona o visitante ao WhatsApp com a mensagem já estruturada.
+4. **Bento Grid Assimétrico + Miniatura Concierge WhatsApp**: 4 cards de diferenciais incluindo prévia visual simulando o diálogo rápido no WhatsApp.
+5. **Vitrine Integrada do Instagram (`@perfil`)**: Cabeçalho de perfil verificado com logo + grid 4:5 com fotografias reais/IA do nicho marcadas claramente como demonstração ilustrativa.
+6. **Comparativo Estratégico (*O que evitar × Padrão da Marca*) + 3 Passos + Depoimentos + FAQ 2x2 Aberto**: Todas as respostas visíveis na imagem completa para quebra imediata de objeções.
+7. **Botão Flutuante do WhatsApp (Desktop & Mobile)** + **CTA Final**.
 
-## 3. Regra de Ouro para Fechar Contratos (Explicação Consultiva ao Cliente)
+## 3. Regra de Entrega & Plano B via Lovable
 
-Nunca envie apenas o layout solto para o cliente. Gere sempre um **Guia Explicativo de Conversão** detalhando em linguagem de negócios:
-- Por que uma Landing Page dedicada converte **2x a 4x mais** do que enviar tráfego pago direto para o perfil do Instagram ou site institucional genérico;
-- O que cada bloco e botão faz psicologicamente para reter o visitante, quebrar objeções e gerar mais orçamentos no WhatsApp;
-- A transparência de que textos, avaliações e elementos visuais do modelo são **ilustrativos do potencial** para acelerar a aprovação visual antes da personalização final.
+1. **Entrega em Imagem Única Completa (`.PNG`)**: Exporte/envie UMA ÚNICA imagem vertical completa no WhatsApp para o cliente visualizar toda a experiência da página sem atrito de abrir arquivos `.html` no celular.
+2. **Prompt Pronto para Lovable (`lovable.dev`)**: Caso queira construir uma versão interativa publicada em URL própria com Framer Motion ou customizações extras, utilize o **Prompt para Lovable** pré-configurado com as cores hexadecimais exatas, WhatsApp, `@instagram`, copy em PT-BR e todas as 7 seções.
+3. **Explicação Consultiva de Vendas**: Acompanhe a imagem sempre com o resumo explicando por que a Landing Page converte de **2x a 4x mais** do que enviar anúncios para o perfil do Instagram ou site comum.

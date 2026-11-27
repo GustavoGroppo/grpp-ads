@@ -228,6 +228,14 @@ export interface ChecklistTask {
   completed: boolean
 }
 
+export interface SiteDiagnosticCheck {
+  category: 'performance' | 'seguranca' | 'seo' | 'conversao' | string
+  label: string
+  status: 'ok' | 'warning' | 'critical' | string
+  detail: string
+  recommendation?: string
+}
+
 export interface SiteMonitorResult {
   client_id: string
   client_name: string
@@ -241,6 +249,23 @@ export interface SiteMonitorResult {
   has_google_tag: boolean
   has_meta_pixel: boolean
   page_title: string
+  meta_description?: string
+  h1_text?: string
+  h1_count?: number
+  has_viewport?: boolean
+  has_canonical?: boolean
+  has_og_tags?: boolean
+  has_schema_org?: boolean
+  has_phone_cta?: boolean
+  forms_count?: number
+  images_total?: number
+  images_missing_alt?: number
+  html_kb?: number
+  compression?: string
+  health_score?: number
+  pillar_scores?: Record<string, number>
+  checks?: SiteDiagnosticCheck[]
+  recommendations?: string[]
   alerts: string[]
   checked_at: string
 }

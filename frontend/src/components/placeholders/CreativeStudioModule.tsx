@@ -995,9 +995,11 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
                       className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-100"
                     >
                       <option value="auto">Automático (Melhor Chave Conectada)</option>
-                      <option value="fal">Fal.ai · Flux 1.1 Pro (Fotorrealismo Topo)</option>
-                      <option value="openai">OpenAI · GPT Image 1 / DALL-E 3</option>
-                      <option value="gemini">Google · Imagen 3 / Gemini Image</option>
+                      <option value="cloudflare">Cloudflare · Flux 1 Schnell (~170/dia GRÁTIS)</option>
+                      <option value="pollinations">Pollinations · Flux (Conta Grátis)</option>
+                      <option value="gemini">Google · Imagen 3 (Requer Faturamento Google)</option>
+                      <option value="fal">Fal.ai · Flux 1.1 Pro (Pago)</option>
+                      <option value="openai">OpenAI · GPT Image 1 (Pago)</option>
                     </select>
                   </div>
 
@@ -1163,7 +1165,7 @@ export function CreativeStudioModule({ clients }: CreativeStudioModuleProps) {
                     className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-800 px-3.5 py-2 text-xs font-medium text-zinc-100 hover:bg-zinc-700"
                   >
                     <Search className="h-3.5 w-3.5" />
-                    {stockSearching ? 'Buscando...' : 'Buscar Pexels/Unsplash'}
+                    {stockSearching ? 'Buscando...' : 'Buscar Fotos HD (Grátis)'}
                   </button>
                 </div>
 

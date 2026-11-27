@@ -43,6 +43,10 @@ class EnvSaveRequest(BaseModel):
     gemini_api_key: str = ""
     openai_api_key: str = ""
     fal_api_key: str = ""
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
+    pollinations_api_key: str = ""
+    pixabay_api_key: str = ""
     pexels_api_key: str = ""
     unsplash_access_key: str = ""
     google_places_api_key: str = ""
@@ -69,7 +73,10 @@ async def health_check() -> dict:
             "gemini_configured": bool(settings.gemini_api_key),
             "openai_configured": bool(settings.openai_api_key),
             "fal_configured": bool(settings.fal_api_key),
+            "cloudflare_configured": bool(settings.cloudflare_account_id and settings.cloudflare_api_token),
+            "pollinations_configured": bool(settings.pollinations_api_key),
             "google_places_configured": bool(settings.google_places_api_key),
+            "pixabay_configured": bool(settings.pixabay_api_key),
             "pexels_configured": bool(settings.pexels_api_key),
             "unsplash_configured": bool(settings.unsplash_access_key),
         },
@@ -96,7 +103,10 @@ async def get_public_config() -> dict:
             "gemini_configured": bool(settings.gemini_api_key),
             "openai_configured": bool(settings.openai_api_key),
             "fal_configured": bool(settings.fal_api_key),
+            "cloudflare_configured": bool(settings.cloudflare_account_id and settings.cloudflare_api_token),
+            "pollinations_configured": bool(settings.pollinations_api_key),
             "google_places_configured": bool(settings.google_places_api_key),
+            "pixabay_configured": bool(settings.pixabay_api_key),
             "pexels_configured": bool(settings.pexels_api_key),
             "unsplash_configured": bool(settings.unsplash_access_key),
         },
@@ -132,6 +142,10 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
         gemini_key = pick(payload.gemini_api_key, "GEMINI_API_KEY")
         openai_key = pick(payload.openai_api_key, "OPENAI_API_KEY")
         fal_key = pick(payload.fal_api_key, "FAL_API_KEY", "FAL_KEY")
+        cf_account = pick(payload.cloudflare_account_id, "CLOUDFLARE_ACCOUNT_ID")
+        cf_token = pick(payload.cloudflare_api_token, "CLOUDFLARE_API_TOKEN")
+        polli_key = pick(payload.pollinations_api_key, "POLLINATIONS_API_KEY")
+        pixabay_key = pick(payload.pixabay_api_key, "PIXABAY_API_KEY")
         pexels_key = pick(payload.pexels_api_key, "PEXELS_API_KEY")
         unsplash_key = pick(payload.unsplash_access_key, "UNSPLASH_ACCESS_KEY")
         places_key = pick(payload.google_places_api_key, "GOOGLE_PLACES_API_KEY")
@@ -153,10 +167,15 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
             f"GEMINI_API_KEY={gemini_key}",
             f"GEMINI_MODEL={_clean_env_val(str(existing.get('GEMINI_MODEL') or 'gemini-2.5-flash'))}",
             f"GEMINI_IMAGE_MODEL={_clean_env_val(str(existing.get('GEMINI_IMAGE_MODEL') or 'imagen-3.0-generate-002'))}",
+            f"CLOUDFLARE_ACCOUNT_ID={cf_account}",
+            f"CLOUDFLARE_API_TOKEN={cf_token}",
+            f"CLOUDFLARE_IMAGE_MODEL={_clean_env_val(str(existing.get('CLOUDFLARE_IMAGE_MODEL') or '@cf/black-forest-labs/flux-1-schnell'))}",
+            f"POLLINATIONS_API_KEY={polli_key}",
             f"OPENAI_API_KEY={openai_key}",
             f"OPENAI_IMAGE_MODEL={_clean_env_val(str(existing.get('OPENAI_IMAGE_MODEL') or 'gpt-image-1'))}",
             f"FAL_API_KEY={fal_key}",
             f"FAL_IMAGE_MODEL={_clean_env_val(str(existing.get('FAL_IMAGE_MODEL') or 'fal-ai/flux-pro/v1.1'))}",
+            f"PIXABAY_API_KEY={pixabay_key}",
             f"PEXELS_API_KEY={pexels_key}",
             f"UNSPLASH_ACCESS_KEY={unsplash_key}",
             f"GOOGLE_PLACES_API_KEY={places_key}",
@@ -170,6 +189,10 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
         settings.gemini_api_key = gemini_key
         settings.openai_api_key = openai_key
         settings.fal_api_key = fal_key
+        settings.cloudflare_account_id = cf_account
+        settings.cloudflare_api_token = cf_token
+        settings.pollinations_api_key = polli_key
+        settings.pixabay_api_key = pixabay_key
         settings.pexels_api_key = pexels_key
         settings.unsplash_access_key = unsplash_key
         settings.google_places_api_key = places_key
@@ -187,7 +210,10 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
                 "gemini_configured": bool(gemini_key),
                 "openai_configured": bool(openai_key),
                 "fal_configured": bool(fal_key),
+                "cloudflare_configured": bool(cf_account and cf_token),
+                "pollinations_configured": bool(polli_key),
                 "google_places_configured": bool(places_key),
+                "pixabay_configured": bool(pixabay_key),
                 "pexels_configured": bool(pexels_key),
                 "unsplash_configured": bool(unsplash_key),
             },

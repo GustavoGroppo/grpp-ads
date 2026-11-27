@@ -30,7 +30,14 @@ class Settings(BaseSettings):
     fal_api_key: str = ""
     fal_image_model: str = "fal-ai/flux-pro/v1.1"
 
+    cloudflare_account_id: str = ""
+    cloudflare_api_token: str = ""
+    cloudflare_image_model: str = "@cf/black-forest-labs/flux-1-schnell"
+
+    pollinations_api_key: str = ""
+
     pexels_api_key: str = ""
+    pixabay_api_key: str = ""
     unsplash_access_key: str = ""
     google_places_api_key: str = ""
 

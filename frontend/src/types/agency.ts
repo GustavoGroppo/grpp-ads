@@ -157,7 +157,13 @@ export interface ReelsScene {
   on_screen_text: string
 }
 
-export type ImageProvider = 'auto' | 'gemini' | 'openai' | 'fal'
+export type ImageProvider =
+  | 'auto'
+  | 'cloudflare'
+  | 'pollinations'
+  | 'gemini'
+  | 'openai'
+  | 'fal'
 
 export type PhotoStylePreset =
   | 'studio'
@@ -349,7 +355,10 @@ export interface SystemHealthStatus {
     gemini_configured: boolean
     openai_configured?: boolean
     fal_configured?: boolean
+    cloudflare_configured?: boolean
+    pollinations_configured?: boolean
     google_places_configured: boolean
+    pixabay_configured?: boolean
     pexels_configured?: boolean
     unsplash_configured?: boolean
   }

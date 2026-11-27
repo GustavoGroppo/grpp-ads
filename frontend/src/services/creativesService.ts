@@ -4,6 +4,7 @@ import type {
   CreativeFormat,
   CreativeItem,
   CreativeType,
+  ImageProvider,
   PhotoGenerateResult,
   PhotoStylePreset,
   ReelsScene,
@@ -198,7 +199,7 @@ export const creativesService = {
     topic: string
     visual_prompt: string
     primary_color: string
-    provider: 'auto' | 'gemini' | 'openai' | 'fal'
+    provider: ImageProvider
     style_preset: PhotoStylePreset
     lighting: string
     lens: string

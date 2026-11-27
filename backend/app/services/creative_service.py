@@ -4,9 +4,10 @@ import asyncio
 import base64
 import ipaddress
 import json
+import random
 import socket
 from typing import Literal
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 from pydantic import BaseModel
@@ -14,7 +15,7 @@ from pydantic import BaseModel
 from app.core.config import settings
 
 CreativeFormatType = Literal["feed", "portrait_4_5", "stories_reels"]
-ImageProviderType = Literal["auto", "gemini", "openai", "fal"]
+ImageProviderType = Literal["auto", "cloudflare", "pollinations", "gemini", "openai", "fal"]
 PhotoStyleType = Literal[
     "studio",
     "environment",
@@ -514,6 +515,109 @@ def _gen_single_gemini_sync(prompt: str, fmt: CreativeFormatType) -> tuple[str, 
     raise RuntimeError("Chave Gemini não retornou imagem para esse modelo.")
 
 
+async def _gen_single_cloudflare(prompt: str, fmt: CreativeFormatType) -> tuple[str, str]:
+    w, h = (
+        (768, 1344)
+        if fmt == "stories_reels"
+        else (896, 1120)
+        if fmt == "portrait_4_5"
+        else (1024, 1024)
+    )
+    account_id = settings.cloudflare_account_id
+    token = settings.cloudflare_api_token
+    headers = {"Authorization": f"Bearer {token}"}
+
+    candidates: list[tuple[str, dict[str, object]]] = [
+        (
+            settings.cloudflare_image_model or "@cf/black-forest-labs/flux-1-schnell",
+            (
+                {
+                    "prompt": prompt[:2048],
+                    "width": w,
+                    "height": h,
+                    "steps": 20,
+                    "seed": random.randint(1, 2_147_483_647),
+                }
+                if "lucid" in (settings.cloudflare_image_model or "")
+                or "phoenix" in (settings.cloudflare_image_model or "")
+                else {
+                    "prompt": prompt[:2048],
+                    "steps": 8,
+                    "seed": random.randint(1, 2_147_483_647),
+                }
+            ),
+        ),
+        (
+            "@cf/black-forest-labs/flux-1-schnell",
+            {
+                "prompt": prompt[:2048],
+                "steps": 6,
+                "seed": random.randint(1, 2_147_483_647),
+            },
+        ),
+    ]
+
+    last_detail = ""
+    async with httpx.AsyncClient(timeout=65.0) as client:
+        seen_models: set[str] = set()
+        for model, payload in candidates:
+            if model in seen_models:
+                continue
+            seen_models.add(model)
+            r = await client.post(
+                f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}",
+                headers=headers,
+                json=payload,
+            )
+            if r.status_code == 200:
+                ct = r.headers.get("content-type", "").split(";")[0].strip().lower()
+                if ct.startswith("image/") and r.content:
+                    b64 = base64.b64encode(r.content).decode("ascii")
+                    return f"cloudflare/{model.split('/')[-1]}", f"data:{ct};base64,{b64}"
+                try:
+                    data = r.json()
+                    b64_str = (
+                        (data.get("result") or {}).get("image")
+                        if isinstance(data.get("result"), dict)
+                        else None
+                    ) or data.get("image")
+                    if isinstance(b64_str, str) and b64_str.strip():
+                        clean_b64 = b64_str.strip()
+                        if clean_b64.startswith("data:image"):
+                            return f"cloudflare/{model.split('/')[-1]}", clean_b64
+                        return f"cloudflare/{model.split('/')[-1]}", f"data:image/jpeg;base64,{clean_b64}"
+                except Exception:
+                    pass
+            else:
+                last_detail = f"HTTP {r.status_code}: {r.text[:160]}"
+    raise RuntimeError(last_detail or "Cloudflare Workers AI não retornou imagem. Verifique Account ID e Token.")
+
+
+async def _gen_single_pollinations(prompt: str, fmt: CreativeFormatType) -> tuple[str, str]:
+    w, h = (
+        (768, 1344)
+        if fmt == "stories_reels"
+        else (896, 1120)
+        if fmt == "portrait_4_5"
+        else (1024, 1024)
+    )
+    seed = random.randint(1, 2_147_483_647)
+    encoded_prompt = quote(prompt[:680], safe="")
+    url = f"https://gen.pollinations.ai/image/{encoded_prompt}?model=flux&width={w}&height={h}&seed={seed}&nologo=true"
+
+    async with httpx.AsyncClient(timeout=65.0, follow_redirects=True) as client:
+        r = await client.get(
+            url,
+            headers={"Authorization": f"Bearer {settings.pollinations_api_key}"},
+        )
+        if r.status_code == 200:
+            ct = r.headers.get("content-type", "image/jpeg").split(";")[0].strip().lower()
+            if ct.startswith("image/") and r.content:
+                b64 = base64.b64encode(r.content).decode("ascii")
+                return "pollinations/flux", f"data:{ct};base64,{b64}"
+        raise RuntimeError(f"Pollinations retornou HTTP {r.status_code}. Confira sua chave em enter.pollinations.ai.")
+
+
 async def _gen_single_gemini(prompt: str, fmt: CreativeFormatType) -> tuple[str, str]:
     return await asyncio.to_thread(_gen_single_gemini_sync, prompt, fmt)
 
@@ -534,12 +638,18 @@ async def generate_creative_photo(req: PhotoGenerateRequest) -> PhotoGenerateRes
             order.append("fal")
         if settings.openai_api_key:
             order.append("openai")
+        if settings.cloudflare_account_id and settings.cloudflare_api_token:
+            order.append("cloudflare")
+        if settings.pollinations_api_key:
+            order.append("pollinations")
         if settings.gemini_api_key:
             order.append("gemini")
 
     available_map = {
         "fal": bool(settings.fal_api_key),
         "openai": bool(settings.openai_api_key),
+        "cloudflare": bool(settings.cloudflare_account_id and settings.cloudflare_api_token),
+        "pollinations": bool(settings.pollinations_api_key),
         "gemini": bool(settings.gemini_api_key),
     }
 
@@ -550,7 +660,7 @@ async def generate_creative_photo(req: PhotoGenerateRequest) -> PhotoGenerateRes
             prompt_used=final_prompt,
             error=(
                 "Nenhuma chave de geração de imagem conectada ainda. "
-                "Abra Conexões & .env e conecte Google Gemini, OpenAI (GPT Image 1) ou Fal.ai (Flux Pro)."
+                "Abra Conexões & .env e conecte Cloudflare Workers AI (~170 fotos/dia GRÁTIS sem cartão) ou Pollinations."
             ),
         )
 
@@ -561,6 +671,10 @@ async def generate_creative_photo(req: PhotoGenerateRequest) -> PhotoGenerateRes
                 tasks = [_gen_single_fal(final_prompt, req.format) for _ in range(count)]
             elif prov == "openai":
                 tasks = [_gen_single_openai(final_prompt, req.format) for _ in range(count)]
+            elif prov == "cloudflare":
+                tasks = [_gen_single_cloudflare(final_prompt, req.format) for _ in range(count)]
+            elif prov == "pollinations":
+                tasks = [_gen_single_pollinations(final_prompt, req.format) for _ in range(count)]
             else:
                 tasks = [_gen_single_gemini(final_prompt, req.format) for _ in range(count)]
 
@@ -586,10 +700,16 @@ async def generate_creative_photo(req: PhotoGenerateRequest) -> PhotoGenerateRes
             last_err = str(exc)
             continue
 
+    if usable == ["gemini"] and last_err:
+        last_err = (
+            f"{last_err} — Dica 100% grátis: sua chave Gemini já gera Copy/Roteiro grátis, "
+            "mas o Google exige cartão para gerar imagens. Conecte Cloudflare Workers AI (grátis, sem cartão) em Conexões & .env!"
+        )
+
     return PhotoGenerateResponse(
         configured=True,
         prompt_used=final_prompt,
-        error=last_err or "Não foi possível gerar a fotografia. Verifique o saldo/limites da sua chave API.",
+        error=last_err or "Não foi possível gerar a fotografia. Verifique sua chave em Conexões & .env.",
     )
 
 
@@ -599,7 +719,42 @@ async def search_stock_photos(req: StockPhotoSearchRequest) -> StockPhotoSearchR
     sources_used: list[str] = []
 
     async with httpx.AsyncClient(timeout=10.0) as client:
-        # 1. Pexels Curated Commercial Photography
+        # 1. Pixabay Curated Commercial Photography (grátis e sem burocracia)
+        if settings.pixabay_api_key:
+            try:
+                resp = await client.get(
+                    "https://pixabay.com/api/",
+                    params={
+                        "key": settings.pixabay_api_key,
+                        "q": query,
+                        "image_type": "photo",
+                        "orientation": "vertical" if req.orientation == "portrait" else "all",
+                        "per_page": 9,
+                        "safesearch": "true",
+                    },
+                )
+                if resp.status_code == 200:
+                    hits = resp.json().get("hits", [])
+                    if hits:
+                        sources_used.append("Pixabay")
+                    for h in hits:
+                        thumb = h.get("webformatURL") or h.get("previewURL")
+                        full = h.get("largeImageURL") or h.get("webformatURL")
+                        if thumb and full:
+                            collected.append(
+                                StockPhotoItem(
+                                    id=f"pb-{h['id']}",
+                                    title=str(h.get("tags") or query)[:70],
+                                    photographer=str(h.get("user") or "Pixabay"),
+                                    source="Pixabay Grátis",
+                                    thumb_url=str(thumb),
+                                    full_url=str(full),
+                                )
+                            )
+            except Exception:
+                pass
+
+        # 2. Pexels Curated Commercial Photography
         if settings.pexels_api_key:
             try:
                 resp = await client.get(
@@ -613,8 +768,10 @@ async def search_stock_photos(req: StockPhotoSearchRequest) -> StockPhotoSearchR
                     headers={"Authorization": settings.pexels_api_key},
                 )
                 if resp.status_code == 200:
-                    sources_used.append("Pexels")
-                    for p in resp.json().get("photos", []):
+                    photos_raw = resp.json().get("photos", [])
+                    if photos_raw:
+                        sources_used.append("Pexels")
+                    for p in photos_raw:
                         if isinstance(p.get("src"), dict):
                             collected.append(
                                 StockPhotoItem(
@@ -629,7 +786,7 @@ async def search_stock_photos(req: StockPhotoSearchRequest) -> StockPhotoSearchR
             except Exception:
                 pass
 
-        # 2. Unsplash Editorial Photography
+        # 3. Unsplash Editorial Photography (opcional)
         if settings.unsplash_access_key:
             try:
                 resp = await client.get(
@@ -642,8 +799,10 @@ async def search_stock_photos(req: StockPhotoSearchRequest) -> StockPhotoSearchR
                     headers={"Authorization": f"Client-ID {settings.unsplash_access_key}"},
                 )
                 if resp.status_code == 200:
-                    sources_used.append("Unsplash")
-                    for u in resp.json().get("results", []):
+                    results_raw = resp.json().get("results", [])
+                    if results_raw:
+                        sources_used.append("Unsplash")
+                    for u in results_raw:
                         urls = u.get("urls") or {}
                         user = u.get("user") or {}
                         if urls.get("regular"):
@@ -667,7 +826,7 @@ async def search_stock_photos(req: StockPhotoSearchRequest) -> StockPhotoSearchR
                 photos=collected,
             )
 
-        # 3. Fallback Openverse (sem chave, fotos CC comerciais)
+        # 4. Fallback Openverse (100% sem chave, fotos CC comerciais)
         try:
             resp = await client.get(
                 "https://api.openverse.org/v1/images/",
@@ -684,7 +843,7 @@ async def search_stock_photos(req: StockPhotoSearchRequest) -> StockPhotoSearchR
                         id=str(item.get("id") or idx),
                         title=str(item.get("title") or query)[:60],
                         photographer=str(item.get("creator") or "Openverse"),
-                        source="Openverse",
+                        source="Openverse (Grátis)",
                         thumb_url=str(item.get("thumbnail") or item.get("url")),
                         full_url=str(item.get("url") or item.get("thumbnail")),
                     )
@@ -705,7 +864,7 @@ async def search_stock_photos(req: StockPhotoSearchRequest) -> StockPhotoSearchR
         query=query,
         photos=[],
         needs_key=True,
-        error="Conecte Pexels ou Unsplash (grátis) em Conexões & .env para buscar fotos comerciais HD, ou use Gerar Foto IA.",
+        error="Conecte Pixabay ou Pexels (grátis e sem cartão) em Conexões & .env para buscar fotos HD, ou use Cloudflare IA Grátis.",
     )
 
 

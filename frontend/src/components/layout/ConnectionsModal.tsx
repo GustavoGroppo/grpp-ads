@@ -39,7 +39,10 @@ interface PublicConfigPayload {
     gemini_configured: boolean
     openai_configured?: boolean
     fal_configured?: boolean
+    cloudflare_configured?: boolean
+    pollinations_configured?: boolean
     google_places_configured: boolean
+    pixabay_configured?: boolean
     pexels_configured?: boolean
     unsplash_configured?: boolean
   }
@@ -60,11 +63,17 @@ export function ConnectionsModal({
   const [supabaseServiceKey, setSupabaseServiceKey] = useState('')
   const [agencyName, setAgencyName] = useState('')
 
-  // Motores de IA & Fotografia Profissional
+  // Motores Gratuitos (Sem Cartão) & Bancos de Fotos
   const [geminiApiKey, setGeminiApiKey] = useState('')
+  const [cloudflareAccountId, setCloudflareAccountId] = useState('')
+  const [cloudflareApiToken, setCloudflareApiToken] = useState('')
+  const [pollinationsKey, setPollinationsKey] = useState('')
+  const [pixabayApiKey, setPixabayApiKey] = useState('')
+  const [pexelsApiKey, setPexelsApiKey] = useState('')
+
+  // Motores Pagos / Opcionais
   const [openaiApiKey, setOpenaiApiKey] = useState('')
   const [falApiKey, setFalApiKey] = useState('')
-  const [pexelsApiKey, setPexelsApiKey] = useState('')
   const [unsplashKey, setUnsplashKey] = useState('')
   const [placesApiKey, setPlacesApiKey] = useState('')
 
@@ -137,15 +146,22 @@ export function ConnectionsModal({
   const supabaseReady =
     getIsSupabaseConfigured() || Boolean(config?.services.supabase_configured)
   const geminiReady = Boolean(config?.services.gemini_configured)
+  const cloudflareReady = Boolean(config?.services.cloudflare_configured)
+  const pollinationsReady = Boolean(config?.services.pollinations_configured)
   const openaiReady = Boolean(config?.services.openai_configured)
   const falReady = Boolean(config?.services.fal_configured)
+  const pixabayReady = Boolean(config?.services.pixabay_configured)
   const pexelsReady = Boolean(config?.services.pexels_configured)
   const unsplashReady = Boolean(config?.services.unsplash_configured)
   const placesReady = Boolean(config?.services.google_places_configured)
   const serviceRoleReady = Boolean(config?.services.supabase_service_role_configured)
 
   const aiImageEnginesCount =
-    (geminiReady ? 1 : 0) + (openaiReady ? 1 : 0) + (falReady ? 1 : 0)
+    (cloudflareReady ? 1 : 0) +
+    (pollinationsReady ? 1 : 0) +
+    (geminiReady ? 1 : 0) +
+    (openaiReady ? 1 : 0) +
+    (falReady ? 1 : 0)
 
   const handleConnectDirect = async (e: FormEvent) => {
     e.preventDefault()
@@ -168,9 +184,13 @@ export function ConnectionsModal({
           supabase_anon_key: supabaseAnonKey,
           supabase_service_role_key: supabaseServiceKey,
           gemini_api_key: geminiApiKey,
+          cloudflare_account_id: cloudflareAccountId,
+          cloudflare_api_token: cloudflareApiToken,
+          pollinations_api_key: pollinationsKey,
+          pixabay_api_key: pixabayApiKey,
+          pexels_api_key: pexelsApiKey,
           openai_api_key: openaiApiKey,
           fal_api_key: falApiKey,
-          pexels_api_key: pexelsApiKey,
           unsplash_access_key: unsplashKey,
           google_places_api_key: placesApiKey,
           agency_name: agencyName,
@@ -222,9 +242,13 @@ export function ConnectionsModal({
       }
 
       setGeminiApiKey('')
+      setCloudflareAccountId('')
+      setCloudflareApiToken('')
+      setPollinationsKey('')
+      setPixabayApiKey('')
+      setPexelsApiKey('')
       setOpenaiApiKey('')
       setFalApiKey('')
-      setPexelsApiKey('')
       setUnsplashKey('')
       setPlacesApiKey('')
       setSupabaseServiceKey('')
@@ -276,7 +300,7 @@ export function ConnectionsModal({
                 Conectar APIs &amp; Motores de Imagem Direto no App
               </h2>
               <p className="text-xs text-zinc-400">
-                Conecte Supabase, IA (Gemini, OpenAI, Flux) e bancos fotográficos em 1 clique — ativação imediata sem reiniciar.
+                Conecte opções 100% GRÁTIS (sem cartão) como Cloudflare Flux, Pollinations, Pixabay, Pexels e Gemini Textos.
               </p>
             </div>
           </div>
@@ -344,28 +368,30 @@ export function ConnectionsModal({
               </div>
               <p className="mt-2 text-xs font-medium text-zinc-200">IA Criativa</p>
               <p className="text-[11px] text-zinc-500">
-                {aiImageEnginesCount > 0 ? `${aiImageEnginesCount} motor(es)` : 'Pendente'}
+                {aiImageEnginesCount > 0 ? `${aiImageEnginesCount} conectada(s)` : 'Pendente'}
               </p>
             </div>
 
             <div className="rounded-lg border border-zinc-800 bg-[#111114] p-3">
               <div className="flex items-center justify-between">
                 <Camera className="h-3.5 w-3.5 text-zinc-400" />
-                {pexelsReady || unsplashReady ? (
+                {pixabayReady || pexelsReady || unsplashReady ? (
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
                 ) : (
-                  <CircleDashed className="h-3.5 w-3.5 text-zinc-500" />
+                  <CircleDashed className="h-3.5 w-3.5 text-blue-400" />
                 )}
               </div>
               <p className="mt-2 text-xs font-medium text-zinc-200">Banco Fotos</p>
               <p className="text-[11px] text-zinc-500">
-                {pexelsReady && unsplashReady
-                  ? 'Pexels + Unsplash'
-                  : pexelsReady
-                    ? 'Pexels Ativo'
-                    : unsplashReady
-                      ? 'Unsplash Ativo'
-                      : 'Opcional'}
+                {pixabayReady && pexelsReady
+                  ? 'Pixabay + Pexels'
+                  : pixabayReady
+                    ? 'Pixabay Ativo'
+                    : pexelsReady
+                      ? 'Pexels Ativo'
+                      : unsplashReady
+                        ? 'Unsplash Ativo'
+                        : 'Openverse Grátis'}
               </p>
             </div>
 
@@ -384,22 +410,88 @@ export function ConnectionsModal({
           </div>
 
           <form onSubmit={handleConnectDirect} className="space-y-4">
-            {/* Grupo 1: IA de Imagem & Copy */}
-            <div className="rounded-xl border border-zinc-800 bg-[#111114] p-5 space-y-3.5">
+            {/* Grupo 1: 100% GRÁTIS (Sem Cartão de Crédito) */}
+            <div className="rounded-xl border border-emerald-500/25 bg-[#111114] p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-blue-400">
-                  1. Motores de Imagem &amp; Direção de Arte IA
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                  1. Motores &amp; Fotos 100% Gratuitos (Sem Cartão de Crédito)
                 </h3>
-                <span className="text-[11px] text-zinc-500">
-                  Conecte 1 ou todos — o Estúdio combina automaticamente
+                <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                  Recomendado p/ começar sem custos
                 </span>
+              </div>
+
+              {/* Cloudflare Workers AI (~170/dia grátis!) */}
+              <div className="rounded-lg border border-zinc-800 bg-zinc-950/60 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-zinc-100">
+                      Cloudflare Workers AI · Flux 1 Schnell
+                    </span>
+                    <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                      ~170 fotos IA/dia GRÁTIS
+                    </span>
+                    {cloudflareReady && (
+                      <span className="text-[11px] font-medium text-emerald-400">✓ Conectada</span>
+                    )}
+                  </div>
+                  <a
+                    href="https://dash.cloudflare.com/sign-up"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[10px] text-blue-400 hover:underline"
+                  >
+                    Criar conta grátis (Workers AI &rarr; Use REST API) <ExternalLink className="h-2.5 w-2.5" />
+                  </a>
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={cloudflareAccountId}
+                    onChange={(e) => setCloudflareAccountId(e.target.value)}
+                    placeholder={cloudflareReady ? '•••••••• (Account ID salvo)' : 'Cloudflare Account ID'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                  <input
+                    type="password"
+                    value={cloudflareApiToken}
+                    onChange={(e) => setCloudflareApiToken(e.target.value)}
+                    placeholder={cloudflareReady ? '•••••••• (Token salvo)' : 'Workers AI API Token (Bearer)'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                 <div>
                   <div className="mb-1 flex items-center justify-between">
                     <label className="text-[11px] font-medium text-zinc-300">
-                      Google Gemini &amp; Imagen 3 {geminiReady && <span className="text-emerald-400">✓ Conectada</span>}
+                      Pollinations.ai · Flux (Alternativa Grátis){' '}
+                      {pollinationsReady && <span className="text-emerald-400">✓</span>}
+                    </label>
+                    <a
+                      href="https://enter.pollinations.ai"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] text-blue-400 hover:underline"
+                    >
+                      Chave Grátis <ExternalLink className="h-2.5 w-2.5" />
+                    </a>
+                  </div>
+                  <input
+                    type="password"
+                    value={pollinationsKey}
+                    onChange={(e) => setPollinationsKey(e.target.value)}
+                    placeholder={pollinationsReady ? '•••••••• (deixe vazio p/ manter)' : 'sk_... (login Google/GitHub sem cartão)'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-zinc-300">
+                      Google Gemini (Copy &amp; Direção Grátis){' '}
+                      {geminiReady && <span className="text-emerald-400">✓</span>}
                     </label>
                     <a
                       href="https://aistudio.google.com/apikey"
@@ -414,7 +506,7 @@ export function ConnectionsModal({
                     type="password"
                     value={geminiApiKey}
                     onChange={(e) => setGeminiApiKey(e.target.value)}
-                    placeholder={geminiReady ? '•••••••• (deixe vazio p/ manter)' : 'AIzaSy... (Copy + Imagen 3)'}
+                    placeholder={geminiReady ? '•••••••• (deixe vazio p/ manter)' : 'AIzaSy... (Headlines, Ads & Roteiros)'}
                     className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
                   />
                 </div>
@@ -422,104 +514,141 @@ export function ConnectionsModal({
                 <div>
                   <div className="mb-1 flex items-center justify-between">
                     <label className="text-[11px] font-medium text-zinc-300">
-                      OpenAI GPT Image 1 / DALL-E 3 {openaiReady && <span className="text-emerald-400">✓ Conectada</span>}
+                      Pixabay (+4M Fotos HD · Substitui Unsplash){' '}
+                      {pixabayReady && <span className="text-emerald-400">✓</span>}
+                    </label>
+                    <a
+                      href="https://pixabay.com/api/docs/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] text-emerald-400 hover:underline"
+                    >
+                      Grátis + Fácil <ExternalLink className="h-2.5 w-2.5" />
+                    </a>
+                  </div>
+                  <input
+                    type="password"
+                    value={pixabayApiKey}
+                    onChange={(e) => setPixabayApiKey(e.target.value)}
+                    placeholder={pixabayReady ? '•••••••• (salva)' : 'Crie conta grátis e copie na página API'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-[11px] font-medium text-zinc-300">
+                      Pexels (+3M Fotos Studio HD){' '}
+                      {pexelsReady && <span className="text-emerald-400">✓</span>}
+                    </label>
+                    <a
+                      href="https://www.pexels.com/api/"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-[10px] text-emerald-400 hover:underline"
+                    >
+                      Grátis <ExternalLink className="h-2.5 w-2.5" />
+                    </a>
+                  </div>
+                  <input
+                    type="password"
+                    value={pexelsApiKey}
+                    onChange={(e) => setPexelsApiKey(e.target.value)}
+                    placeholder={pexelsReady ? '•••••••• (salva)' : 'Pexels API Key gratuita'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Grupo 1B: Opcionais / Pagos */}
+            <div className="rounded-xl border border-zinc-800 bg-[#111114] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  2. Motores Pagos &amp; Unsplash (Totalmente Opcionais)
+                </h3>
+                <span className="text-[11px] text-zinc-500">
+                  Não precisa preencher para usar o estúdio gratuitamente
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-[11px] text-zinc-400">
+                      OpenAI GPT Image 1 {openaiReady && <span className="text-emerald-400">✓</span>}
                     </label>
                     <a
                       href="https://platform.openai.com/api-keys"
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[10px] text-blue-400 hover:underline"
+                      className="text-[10px] text-zinc-500 hover:text-blue-400"
                     >
-                      Pegar Chave OpenAI <ExternalLink className="h-2.5 w-2.5" />
+                      Pago ↗
                     </a>
                   </div>
                   <input
                     type="password"
                     value={openaiApiKey}
                     onChange={(e) => setOpenaiApiKey(e.target.value)}
-                    placeholder={openaiReady ? '•••••••• (deixe vazio p/ manter)' : 'sk-proj-... (Altíssima definição)'}
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                    placeholder={openaiReady ? '••••••••' : 'sk-proj-... (opcional)'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <div className="mb-1 flex items-center justify-between">
-                    <label className="text-[11px] font-medium text-zinc-300">
-                      Fal.ai Flux 1.1 Pro (Fotorrealismo Topo) {falReady && <span className="text-emerald-400">✓ Conectada</span>}
+                    <label className="text-[11px] text-zinc-400">
+                      Fal.ai Flux Pro {falReady && <span className="text-emerald-400">✓</span>}
                     </label>
                     <a
                       href="https://fal.ai/dashboard/keys"
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-[10px] text-blue-400 hover:underline"
+                      className="text-[10px] text-zinc-500 hover:text-blue-400"
                     >
-                      Chave Fal.ai <ExternalLink className="h-2.5 w-2.5" />
+                      Pago ↗
                     </a>
                   </div>
                   <input
                     type="password"
                     value={falApiKey}
                     onChange={(e) => setFalApiKey(e.target.value)}
-                    placeholder={falReady ? '•••••••• (deixe vazio p/ manter)' : 'key_id:key_secret (Flux Pro)'}
-                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                    placeholder={falReady ? '••••••••' : 'key_id:secret (opcional)'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <div className="mb-1 flex items-center justify-between">
-                      <label className="text-[11px] font-medium text-zinc-300">
-                        Pexels {pexelsReady && <span className="text-emerald-400">✓</span>}
-                      </label>
-                      <a
-                        href="https://www.pexels.com/api/"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[10px] text-blue-400 hover:underline"
-                      >
-                        Grátis ↗
-                      </a>
-                    </div>
-                    <input
-                      type="password"
-                      value={pexelsApiKey}
-                      onChange={(e) => setPexelsApiKey(e.target.value)}
-                      placeholder={pexelsReady ? '•••• (salvo)' : 'Pexels API Key'}
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
-                    />
+                <div>
+                  <div className="mb-1 flex items-center justify-between">
+                    <label className="text-[11px] text-zinc-400">
+                      Unsplash {unsplashReady && <span className="text-emerald-400">✓</span>}
+                    </label>
+                    <a
+                      href="https://unsplash.com/developers"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[10px] text-zinc-500 hover:text-blue-400"
+                    >
+                      Opcional ↗
+                    </a>
                   </div>
-
-                  <div>
-                    <div className="mb-1 flex items-center justify-between">
-                      <label className="text-[11px] font-medium text-zinc-300">
-                        Unsplash {unsplashReady && <span className="text-emerald-400">✓</span>}
-                      </label>
-                      <a
-                        href="https://unsplash.com/developers"
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[10px] text-blue-400 hover:underline"
-                      >
-                        Grátis ↗
-                      </a>
-                    </div>
-                    <input
-                      type="password"
-                      value={unsplashKey}
-                      onChange={(e) => setUnsplashKey(e.target.value)}
-                      placeholder={unsplashReady ? '•••• (salvo)' : 'Access Key'}
-                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
+                  <input
+                    type="password"
+                    value={unsplashKey}
+                    onChange={(e) => setUnsplashKey(e.target.value)}
+                    placeholder={unsplashReady ? '••••••••' : 'Opcional (use Pixabay)'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
                 </div>
               </div>
             </div>
 
-            {/* Grupo 2: Supabase + Google Places + Marca */}
+            {/* Grupo 3: Supabase + Google Places + Marca */}
             <div className="rounded-xl border border-zinc-800 bg-[#111114] p-5 space-y-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
-                  2. Banco em Nuvem (Supabase) &amp; Prospecção
+                  3. Banco em Nuvem (Supabase Grátis) &amp; Prospecção
                 </h3>
                 <button
                   type="button"

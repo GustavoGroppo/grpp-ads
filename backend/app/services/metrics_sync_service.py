@@ -140,6 +140,25 @@ def _get_google_ads_access_token_sync() -> str:
     return str(creds.token)
 
 
+def _post_with_retry(
+    url: str,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    timeout: float,
+) -> requests.Response:
+    import time
+
+    last_exc: Exception | None = None
+    for attempt in range(3):
+        try:
+            return requests.post(url, headers=headers, json=payload, timeout=timeout)
+        except requests.exceptions.RequestException as exc:
+            last_exc = exc
+            if attempt < 2:
+                time.sleep(0.8)
+    raise last_exc or RuntimeError("Falha de conexão com a API do Google.")
+
+
 async def fetch_ga4_monthly_metrics(
     property_id: str,
     months: int = 6,
@@ -160,11 +179,11 @@ async def fetch_ga4_monthly_metrics(
     }
 
     resp = await asyncio.to_thread(
-        requests.post,
+        _post_with_retry,
         url,
-        headers={"Authorization": f"Bearer {token}"},
-        json=payload,
-        timeout=20.0,
+        {"Authorization": f"Bearer {token}"},
+        payload,
+        20.0,
     )
     if resp.status_code != 200:
         raise RuntimeError(f"GA4 API HTTP {resp.status_code}: {resp.text[:220]}")
@@ -221,11 +240,11 @@ async def fetch_google_ads_monthly_metrics(
     for api_ver in ("v26", "v25", "v24", "v23"):
         url = f"https://googleads.googleapis.com/{api_ver}/customers/{clean_cid}/googleAds:searchStream"
         resp = await asyncio.to_thread(
-            requests.post,
+            _post_with_retry,
             url,
-            headers=headers,
-            json={"query": gaql},
-            timeout=25.0,
+            headers,
+            {"query": gaql},
+            25.0,
         )
         if resp.status_code == 200:
             chunks = resp.json()

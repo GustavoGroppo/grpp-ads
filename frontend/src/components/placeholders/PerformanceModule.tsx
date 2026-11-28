@@ -1,4 +1,13 @@
-import { Plus, RefreshCw, TrendingUp, UploadCloud } from 'lucide-react'
+import {
+  Key,
+  Layers,
+  Plus,
+  RefreshCw,
+  Search,
+  Smartphone,
+  TrendingUp,
+  UploadCloud,
+} from 'lucide-react'
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   Area,
@@ -15,7 +24,12 @@ import {
 } from 'recharts'
 import { formatBRL, formatBRLDetailed } from '../../lib/formatters'
 import { metricsService } from '../../services/metricsService'
-import type { Client, MetricSnapshot, MetricSource } from '../../types/agency'
+import type {
+  Client,
+  GoogleAdsInsights,
+  MetricSnapshot,
+  MetricSource,
+} from '../../types/agency'
 
 interface PerformanceModuleProps {
   clients: Client[]
@@ -47,10 +61,19 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
   const [feedback, setFeedback] = useState('')
   const [syncingApis, setSyncingApis] = useState(false)
   const [syncError, setSyncError] = useState('')
+  const [insightsMap, setInsightsMap] = useState<Record<string, GoogleAdsInsights>>({})
+  const [insightTab, setInsightTab] = useState<'campaigns' | 'terms' | 'keywords' | 'devices'>('campaigns')
 
   const selectedClient = useMemo(
     () => clients.find((c) => c.id === effectiveClientId) ?? null,
     [clients, effectiveClientId],
+  )
+
+  const activeInsights = useMemo(
+    () =>
+      insightsMap[effectiveClientId] ??
+      (effectiveClientId ? metricsService.getCachedAdsInsights(effectiveClientId) : null),
+    [insightsMap, effectiveClientId],
   )
 
   useEffect(() => {
@@ -112,10 +135,14 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
 
   const totals = useMemo(() => {
     const totalSpend = chartSeries.reduce((sum, s) => sum + s.spend, 0)
+    const totalImpressions = chartSeries.reduce((sum, s) => sum + s.impressions, 0)
     const totalClicks = chartSeries.reduce((sum, s) => sum + s.clicks, 0)
     const totalConversions = chartSeries.reduce((sum, s) => sum + s.conversions, 0)
     const totalSessions = chartSeries.reduce((sum, s) => sum + s.sessions, 0)
     const avgCpc = totalClicks > 0 ? totalSpend / totalClicks : 0
+    const avgCtr = totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0
+    const convRate = totalClicks > 0 ? (totalConversions / totalClicks) * 100 : 0
+    const avgCpl = totalConversions > 0 ? totalSpend / totalConversions : 0
     const roasRows = chartSeries.filter((s) => s.roas > 0)
     const avgRoas =
       roasRows.length > 0
@@ -135,10 +162,14 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
 
     return {
       totalSpend,
+      totalImpressions,
       totalClicks,
       totalConversions,
       totalSessions,
       avgCpc,
+      avgCtr,
+      convRate,
+      avgCpl,
       avgRoas,
       convDeltaPct,
       cpcDeltaPct,
@@ -207,6 +238,13 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       if (!res.ok) {
         setSyncError(res.error || 'Não foi possível sincronizar.')
         return
+      }
+      if (res.ads_insights) {
+        const syncedInsights = res.ads_insights
+        setInsightsMap((prev) => ({
+          ...prev,
+          [selectedClient.id]: syncedInsights,
+        }))
       }
       if (res.snapshots && res.snapshots.length > 0) {
         setSnapshots(res.snapshots)
@@ -469,11 +507,26 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
           <p className="mt-1.5 font-mono text-lg font-semibold text-zinc-50 tabular-nums">
             {formatBRL(totals.totalSpend)}
           </p>
+          <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
+            CPL médio: {formatBRLDetailed(totals.avgCpl)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
+          <span className="text-[11px] text-zinc-400">Impressões (Ads)</span>
+          <p className="mt-1.5 font-mono text-lg font-semibold text-zinc-50 tabular-nums">
+            {totals.totalImpressions.toLocaleString('pt-BR')}
+          </p>
+          <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
+            CTR médio: {totals.avgCtr.toFixed(2)}%
+          </p>
         </div>
         <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
           <span className="text-[11px] text-zinc-400">Cliques Totais</span>
           <p className="mt-1.5 font-mono text-lg font-semibold text-zinc-50 tabular-nums">
             {totals.totalClicks.toLocaleString('pt-BR')}
+          </p>
+          <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
+            Taxa conv.: {totals.convRate.toFixed(1)}%
           </p>
         </div>
         <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
@@ -490,6 +543,9 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
           <p className="mt-1.5 font-mono text-lg font-semibold text-emerald-400 tabular-nums">
             {totals.totalConversions.toLocaleString('pt-BR')}
           </p>
+          <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
+            {totals.avgCpl > 0 ? `${formatBRLDetailed(totals.avgCpl)} / conv.` : 'Sem custo/conv.'}
+          </p>
         </div>
         <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
           <div className="flex items-center justify-between">
@@ -504,17 +560,17 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
           <p className="mt-1.5 font-mono text-lg font-semibold text-zinc-50 tabular-nums">
             {formatBRLDetailed(totals.avgCpc)}
           </p>
-        </div>
-        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
-          <span className="text-[11px] text-zinc-400">ROAS Médio</span>
-          <p className="mt-1.5 font-mono text-lg font-semibold text-blue-400 tabular-nums">
-            {totals.avgRoas.toFixed(1)}x
+          <p className="mt-0.5 font-mono text-[10px] text-blue-400">
+            ROAS: {totals.avgRoas.toFixed(2)}x
           </p>
         </div>
         <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
           <span className="text-[11px] text-zinc-400">Sessões no Site (GA4)</span>
           <p className="mt-1.5 font-mono text-lg font-semibold text-zinc-50 tabular-nums">
             {totals.totalSessions.toLocaleString('pt-BR')}
+          </p>
+          <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
+            Tráfego mensurado GA4
           </p>
         </div>
       </div>
@@ -691,46 +747,334 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
                 <th className="px-5 py-3">Mês</th>
                 <th className="px-4 py-3">Canal</th>
                 <th className="px-4 py-3">Investimento</th>
+                <th className="px-4 py-3">Impressões</th>
                 <th className="px-4 py-3">Cliques</th>
+                <th className="px-4 py-3">CTR</th>
                 <th className="px-4 py-3">Conversões</th>
+                <th className="px-4 py-3">Custo/Conv</th>
                 <th className="px-4 py-3">CPC Médio</th>
-                <th className="px-4 py-3">ROAS</th>
                 <th className="px-4 py-3">Sessões (GA4)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800/60 font-mono text-xs">
-              {filteredSnapshots.map((snap) => (
-                <tr key={snap.id} className="hover:bg-zinc-900/60">
-                  <td className="px-5 py-3 font-sans font-medium text-zinc-100">
-                    {snap.period_label}
-                  </td>
-                  <td className="px-4 py-3 font-sans text-zinc-400">
-                    {snap.source === 'google_ads'
-                      ? 'Google Ads'
-                      : snap.source === 'meta_ads'
-                        ? 'Meta Ads'
-                        : 'GA4'}
-                  </td>
-                  <td className="px-4 py-3 text-zinc-100">{formatBRL(snap.spend)}</td>
-                  <td className="px-4 py-3 text-zinc-300">
-                    {snap.clicks.toLocaleString('pt-BR')}
-                  </td>
-                  <td className="px-4 py-3 font-semibold text-emerald-400">
-                    {snap.conversions}
-                  </td>
-                  <td className="px-4 py-3 text-zinc-300">
-                    {formatBRLDetailed(snap.cpc)}
-                  </td>
-                  <td className="px-4 py-3 text-blue-400">{snap.roas.toFixed(1)}x</td>
-                  <td className="px-4 py-3 text-zinc-300">
-                    {snap.sessions.toLocaleString('pt-BR')}
-                  </td>
-                </tr>
-              ))}
+              {filteredSnapshots.map((snap) => {
+                const ctr =
+                  snap.impressions > 0 ? (snap.clicks / snap.impressions) * 100 : 0
+                const cpl = snap.conversions > 0 ? snap.spend / snap.conversions : 0
+                return (
+                  <tr key={snap.id} className="hover:bg-zinc-900/60">
+                    <td className="px-5 py-3 font-sans font-medium text-zinc-100">
+                      {snap.period_label}
+                    </td>
+                    <td className="px-4 py-3 font-sans text-zinc-400">
+                      {snap.source === 'google_ads'
+                        ? 'Google Ads'
+                        : snap.source === 'meta_ads'
+                          ? 'Meta Ads'
+                          : 'GA4'}
+                    </td>
+                    <td className="px-4 py-3 text-zinc-100">{formatBRL(snap.spend)}</td>
+                    <td className="px-4 py-3 text-zinc-400">
+                      {snap.impressions.toLocaleString('pt-BR')}
+                    </td>
+                    <td className="px-4 py-3 text-zinc-300">
+                      {snap.clicks.toLocaleString('pt-BR')}
+                    </td>
+                    <td className="px-4 py-3 text-zinc-400">
+                      {ctr > 0 ? `${ctr.toFixed(2)}%` : '—'}
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-emerald-400">
+                      {snap.conversions}
+                    </td>
+                    <td className="px-4 py-3 text-zinc-300">
+                      {cpl > 0 ? formatBRLDetailed(cpl) : '—'}
+                    </td>
+                    <td className="px-4 py-3 text-zinc-300">
+                      {formatBRLDetailed(snap.cpc)}
+                    </td>
+                    <td className="px-4 py-3 text-zinc-300">
+                      {snap.sessions.toLocaleString('pt-BR')}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
       </div>
+
+      {/* Raio-X Detalhado Google Ads (Últimos 30 dias) */}
+      {sourceFilter !== 'ga4' && activeInsights && (
+        <div className="overflow-hidden rounded-xl border border-zinc-800/90 bg-[#111114]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-5 py-3.5">
+            <div>
+              <h3 className="text-sm font-semibold text-zinc-100">
+                Raio-X Google Ads ({activeInsights.period_note || 'Últimos 30 dias'})
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Campanhas ativas, termos reais buscados pelos clientes, palavras-chave e dispositivos
+              </p>
+            </div>
+
+            <div className="inline-flex flex-wrap rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setInsightTab('campaigns')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium ${
+                  insightTab === 'campaigns'
+                    ? 'bg-zinc-800 text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Layers className="h-3 w-3 text-blue-400" />
+                Campanhas ({activeInsights.campaigns.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setInsightTab('terms')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium ${
+                  insightTab === 'terms'
+                    ? 'bg-zinc-800 text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Search className="h-3 w-3 text-emerald-400" />
+                Termos Pesquisados ({activeInsights.search_terms.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setInsightTab('keywords')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium ${
+                  insightTab === 'keywords'
+                    ? 'bg-zinc-800 text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Key className="h-3 w-3 text-amber-400" />
+                Palavras-chave ({activeInsights.keywords.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setInsightTab('devices')}
+                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium ${
+                  insightTab === 'devices'
+                    ? 'bg-zinc-800 text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Smartphone className="h-3 w-3 text-violet-400" />
+                Dispositivos ({activeInsights.devices.length})
+              </button>
+            </div>
+          </div>
+
+          {insightTab === 'campaigns' && (
+            <div className="overflow-x-auto">
+              {activeInsights.campaigns.length === 0 ? (
+                <p className="px-5 py-8 text-center text-xs text-zinc-500">
+                  Nenhuma campanha com impressões nos últimos 30 dias.
+                </p>
+              ) : (
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-zinc-800/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                      <th className="px-5 py-3">Campanha</th>
+                      <th className="px-4 py-3">Status / Tipo</th>
+                      <th className="px-4 py-3">Investimento</th>
+                      <th className="px-4 py-3">Impressões</th>
+                      <th className="px-4 py-3">Cliques</th>
+                      <th className="px-4 py-3">CTR</th>
+                      <th className="px-4 py-3">CPC</th>
+                      <th className="px-4 py-3">Conv.</th>
+                      <th className="px-4 py-3">CPL</th>
+                      <th className="px-4 py-3">Parc. Impr.</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/60 font-mono text-xs">
+                    {activeInsights.campaigns.map((camp, idx) => (
+                      <tr key={idx} className="hover:bg-zinc-900/60">
+                        <td className="px-5 py-3 font-sans font-medium text-zinc-100">
+                          {camp.name}
+                        </td>
+                        <td className="px-4 py-3 font-sans text-[11px]">
+                          <span
+                            className={`mr-1.5 inline-block rounded px-1.5 py-0.5 font-medium ${
+                              camp.status === 'ENABLED'
+                                ? 'bg-emerald-500/10 text-emerald-400'
+                                : 'bg-zinc-800 text-zinc-400'
+                            }`}
+                          >
+                            {camp.status === 'ENABLED' ? 'Ativa' : 'Pausada'}
+                          </span>
+                          <span className="text-zinc-500">{camp.channel}</span>
+                        </td>
+                        <td className="px-4 py-3 text-zinc-100">{formatBRL(camp.spend)}</td>
+                        <td className="px-4 py-3 text-zinc-400">
+                          {camp.impressions.toLocaleString('pt-BR')}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-300">
+                          {camp.clicks.toLocaleString('pt-BR')}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-300">{camp.ctr.toFixed(2)}%</td>
+                        <td className="px-4 py-3 text-zinc-300">
+                          {formatBRLDetailed(camp.cpc)}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-emerald-400">
+                          {camp.conversions}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-200">
+                          {camp.cpl > 0 ? formatBRLDetailed(camp.cpl) : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-blue-300">
+                          {camp.impression_share > 0 ? `${camp.impression_share}%` : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {insightTab === 'terms' && (
+            <div className="overflow-x-auto">
+              {activeInsights.search_terms.length === 0 ? (
+                <p className="px-5 py-8 text-center text-xs text-zinc-500">
+                  Nenhum termo de pesquisa registrado (contas só Performance Max ou sem cliques de Pesquisa nos últimos 30 dias).
+                </p>
+              ) : (
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-zinc-800/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                      <th className="px-5 py-3">Termo Pesquisado no Google</th>
+                      <th className="px-4 py-3">Campanha</th>
+                      <th className="px-4 py-3">Impressões</th>
+                      <th className="px-4 py-3">Cliques</th>
+                      <th className="px-4 py-3">CTR</th>
+                      <th className="px-4 py-3">Investimento</th>
+                      <th className="px-4 py-3">Conversões</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/60 font-mono text-xs">
+                    {activeInsights.search_terms.map((t, idx) => (
+                      <tr key={idx} className="hover:bg-zinc-900/60">
+                        <td className="px-5 py-3 font-sans font-medium text-zinc-100">
+                          {t.term}
+                        </td>
+                        <td className="px-4 py-3 font-sans text-zinc-400">
+                          {t.campaign_name}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-400">
+                          {t.impressions.toLocaleString('pt-BR')}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-300">{t.clicks}</td>
+                        <td className="px-4 py-3 text-zinc-400">{t.ctr.toFixed(2)}%</td>
+                        <td className="px-4 py-3 text-zinc-100">
+                          {formatBRLDetailed(t.spend)}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-emerald-400">
+                          {t.conversions}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {insightTab === 'keywords' && (
+            <div className="overflow-x-auto">
+              {activeInsights.keywords.length === 0 ? (
+                <p className="px-5 py-8 text-center text-xs text-zinc-500">
+                  Nenhuma palavra-chave de Pesquisa com cliques nos últimos 30 dias.
+                </p>
+              ) : (
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-zinc-800/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                      <th className="px-5 py-3">Palavra-chave</th>
+                      <th className="px-4 py-3">Tipo</th>
+                      <th className="px-4 py-3">Campanha</th>
+                      <th className="px-4 py-3">Impressões</th>
+                      <th className="px-4 py-3">Cliques</th>
+                      <th className="px-4 py-3">CTR</th>
+                      <th className="px-4 py-3">Investimento</th>
+                      <th className="px-4 py-3">Conversões</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/60 font-mono text-xs">
+                    {activeInsights.keywords.map((kw, idx) => (
+                      <tr key={idx} className="hover:bg-zinc-900/60">
+                        <td className="px-5 py-3 font-sans font-medium text-zinc-100">
+                          {kw.keyword}
+                        </td>
+                        <td className="px-4 py-3 text-[11px] text-amber-300">
+                          {kw.match_type || '—'}
+                        </td>
+                        <td className="px-4 py-3 font-sans text-zinc-400">
+                          {kw.campaign_name}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-400">
+                          {kw.impressions.toLocaleString('pt-BR')}
+                        </td>
+                        <td className="px-4 py-3 text-zinc-300">{kw.clicks}</td>
+                        <td className="px-4 py-3 text-zinc-400">{kw.ctr.toFixed(2)}%</td>
+                        <td className="px-4 py-3 text-zinc-100">
+                          {formatBRLDetailed(kw.spend)}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-emerald-400">
+                          {kw.conversions}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+
+          {insightTab === 'devices' && (
+            <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-3">
+              {activeInsights.devices.map((dev, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-zinc-200">
+                      {dev.device === 'MOBILE'
+                        ? 'Celular (Mobile)'
+                        : dev.device === 'DESKTOP'
+                          ? 'Computador (Desktop)'
+                          : dev.device === 'TABLET'
+                            ? 'Tablet'
+                            : dev.device}
+                    </span>
+                    <span className="rounded bg-blue-500/15 px-2 py-0.5 font-mono text-[11px] text-blue-300">
+                      {dev.share_pct}% cliques
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 pt-1 font-mono text-xs">
+                    <div>
+                      <p className="text-[10px] text-zinc-500">Cliques</p>
+                      <p className="font-semibold text-zinc-100">{dev.clicks}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-zinc-500">Gasto</p>
+                      <p className="font-semibold text-zinc-100">{formatBRL(dev.spend)}</p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] text-zinc-500">Conv.</p>
+                      <p className="font-semibold text-emerald-400">{dev.conversions}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

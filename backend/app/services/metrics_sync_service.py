@@ -36,11 +36,66 @@ class MetricsSyncRequest(BaseModel):
     months: int = 6
 
 
+class GoogleAdsCampaignRow(BaseModel):
+    name: str
+    status: str = "ENABLED"
+    channel: str = "SEARCH"
+    impressions: int = 0
+    clicks: int = 0
+    spend: float = 0.0
+    conversions: float = 0.0
+    ctr: float = 0.0
+    cpc: float = 0.0
+    cpl: float = 0.0
+    conv_rate: float = 0.0
+    roas: float = 0.0
+    impression_share: float = 0.0
+
+
+class GoogleAdsKeywordRow(BaseModel):
+    keyword: str
+    match_type: str = ""
+    campaign_name: str = ""
+    impressions: int = 0
+    clicks: int = 0
+    spend: float = 0.0
+    conversions: float = 0.0
+    ctr: float = 0.0
+
+
+class GoogleAdsSearchTermRow(BaseModel):
+    term: str
+    campaign_name: str = ""
+    impressions: int = 0
+    clicks: int = 0
+    spend: float = 0.0
+    conversions: float = 0.0
+    ctr: float = 0.0
+
+
+class GoogleAdsDeviceRow(BaseModel):
+    device: str
+    impressions: int = 0
+    clicks: int = 0
+    spend: float = 0.0
+    conversions: float = 0.0
+    share_pct: float = 0.0
+
+
+class GoogleAdsInsights(BaseModel):
+    period_note: str = "Últimos 30 dias"
+    campaigns: list[GoogleAdsCampaignRow] = []
+    keywords: list[GoogleAdsKeywordRow] = []
+    search_terms: list[GoogleAdsSearchTermRow] = []
+    devices: list[GoogleAdsDeviceRow] = []
+
+
 class MetricsSyncResponse(BaseModel):
     ok: bool
     google_ads_synced: bool = False
     ga4_synced: bool = False
     snapshots: list[SyncedMetricRow] = []
+    ads_insights: GoogleAdsInsights | None = None
     warnings: list[str] = []
     error: str = ""
 
@@ -294,25 +349,7 @@ async def fetch_ga4_monthly_metrics(
     return monthly
 
 
-async def fetch_google_ads_monthly_metrics(
-    customer_id: str,
-    months: int = 6,
-) -> dict[str, dict[str, float | int]]:
-    clean_cid = "".join(ch for ch in (customer_id or "") if ch.isdigit())
-    if not clean_cid:
-        raise ValueError("ID Google Ads do cliente inválido (ex: 123-456-7890).")
-
-    token = await asyncio.to_thread(_get_google_ads_access_token_sync)
-    start_date, end_date = _date_range_last_n_months(months)
-
-    gaql = (
-        "SELECT segments.month, metrics.cost_micros, metrics.impressions, "
-        "metrics.clicks, metrics.conversions, metrics.conversions_value "
-        "FROM customer "
-        f"WHERE segments.date BETWEEN '{start_date}' AND '{end_date}' "
-        "ORDER BY segments.month ASC"
-    )
-
+def _build_google_ads_headers(token: str) -> dict[str, str]:
     headers = {
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
@@ -323,7 +360,14 @@ async def fetch_google_ads_monthly_metrics(
     mcc = "".join(ch for ch in (settings.google_ads_mcc_customer_id or "") if ch.isdigit())
     if mcc:
         headers["login-customer-id"] = mcc
+    return headers
 
+
+async def _run_google_ads_gaql(
+    clean_cid: str,
+    headers: dict[str, str],
+    gaql: str,
+) -> list[dict[str, Any]]:
     chunks = None
     last_err = ""
     for api_ver in ("v26", "v25", "v24", "v23"):
@@ -345,41 +389,223 @@ async def fetch_google_ads_monthly_metrics(
     if chunks is None:
         raise RuntimeError(last_err or "Google Ads API não respondeu.")
 
-    monthly: dict[str, dict[str, float | int]] = {}
     if not isinstance(chunks, list):
         chunks = [chunks]
-
+    rows: list[dict[str, Any]] = []
     for chunk in chunks:
         for row in chunk.get("results") or []:
-            seg = row.get("segments") or {}
-            met = row.get("metrics") or {}
-            month_str = str(seg.get("month") or "").strip()  # YYYY-MM-DD
-            if len(month_str) < 7:
-                continue
-            period_start = f"{month_str[:7]}-01"
-            spend = round(float(met.get("costMicros") or 0) / 1_000_000.0, 2)
-            impressions = int(float(met.get("impressions") or 0))
-            clicks = int(float(met.get("clicks") or 0))
-            conversions = int(round(float(met.get("conversions") or 0)))
-            conv_val = float(met.get("conversionsValue") or 0)
-            cpc = round(spend / clicks, 2) if clicks > 0 else 0.0
-            roas = round(conv_val / spend, 2) if spend > 0 and conv_val > 0 else 0.0
+            rows.append(row)
+    return rows
 
-            monthly[period_start] = {
-                "spend": spend,
-                "impressions": impressions,
-                "clicks": clicks,
-                "conversions": conversions,
-                "cpc": cpc,
-                "roas": roas,
-            }
+
+async def fetch_google_ads_monthly_metrics(
+    customer_id: str,
+    months: int = 6,
+) -> dict[str, dict[str, float | int]]:
+    clean_cid = "".join(ch for ch in (customer_id or "") if ch.isdigit())
+    if not clean_cid:
+        raise ValueError("ID Google Ads do cliente inválido (ex: 123-456-7890).")
+
+    token = await asyncio.to_thread(_get_google_ads_access_token_sync)
+    start_date, end_date = _date_range_last_n_months(months)
+
+    gaql = (
+        "SELECT segments.month, metrics.cost_micros, metrics.impressions, "
+        "metrics.clicks, metrics.conversions, metrics.conversions_value "
+        "FROM customer "
+        f"WHERE segments.date BETWEEN '{start_date}' AND '{end_date}' "
+        "ORDER BY segments.month ASC"
+    )
+    headers = _build_google_ads_headers(token)
+    rows = await _run_google_ads_gaql(clean_cid, headers, gaql)
+
+    monthly: dict[str, dict[str, float | int]] = {}
+    for row in rows:
+        seg = row.get("segments") or {}
+        met = row.get("metrics") or {}
+        month_str = str(seg.get("month") or "").strip()  # YYYY-MM-DD
+        if len(month_str) < 7:
+            continue
+        period_start = f"{month_str[:7]}-01"
+        spend = round(float(met.get("costMicros") or 0) / 1_000_000.0, 2)
+        impressions = int(float(met.get("impressions") or 0))
+        clicks = int(float(met.get("clicks") or 0))
+        conversions = int(round(float(met.get("conversions") or 0)))
+        conv_val = float(met.get("conversionsValue") or 0)
+        cpc = round(spend / clicks, 2) if clicks > 0 else 0.0
+        roas = round(conv_val / spend, 2) if spend > 0 and conv_val > 0 else 0.0
+
+        monthly[period_start] = {
+            "spend": spend,
+            "impressions": impressions,
+            "clicks": clicks,
+            "conversions": conversions,
+            "cpc": cpc,
+            "roas": roas,
+        }
     return monthly
+
+
+async def fetch_google_ads_insights(customer_id: str) -> GoogleAdsInsights:
+    clean_cid = "".join(ch for ch in (customer_id or "") if ch.isdigit())
+    if not clean_cid:
+        return GoogleAdsInsights()
+
+    token = await asyncio.to_thread(_get_google_ads_access_token_sync)
+    headers = _build_google_ads_headers(token)
+
+    q_campaigns = (
+        "SELECT campaign.name, campaign.status, campaign.advertising_channel_type, "
+        "metrics.impressions, metrics.clicks, metrics.cost_micros, "
+        "metrics.conversions, metrics.conversions_value, metrics.ctr, "
+        "metrics.search_impression_share "
+        "FROM campaign "
+        "WHERE segments.date DURING LAST_30_DAYS AND metrics.impressions > 0 "
+        "ORDER BY metrics.cost_micros DESC LIMIT 20"
+    )
+    q_terms = (
+        "SELECT search_term_view.search_term, campaign.name, "
+        "metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions "
+        "FROM search_term_view "
+        "WHERE segments.date DURING LAST_30_DAYS AND metrics.clicks > 0 "
+        "ORDER BY metrics.clicks DESC LIMIT 25"
+    )
+    q_keywords = (
+        "SELECT ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, "
+        "campaign.name, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions "
+        "FROM keyword_view "
+        "WHERE segments.date DURING LAST_30_DAYS AND metrics.clicks > 0 "
+        "ORDER BY metrics.cost_micros DESC LIMIT 25"
+    )
+    q_devices = (
+        "SELECT segments.device, metrics.impressions, metrics.clicks, "
+        "metrics.cost_micros, metrics.conversions "
+        "FROM customer "
+        "WHERE segments.date DURING LAST_30_DAYS AND metrics.impressions > 0"
+    )
+
+    camp_res, term_res, kw_res, dev_res = await asyncio.gather(
+        _run_google_ads_gaql(clean_cid, headers, q_campaigns),
+        _run_google_ads_gaql(clean_cid, headers, q_terms),
+        _run_google_ads_gaql(clean_cid, headers, q_keywords),
+        _run_google_ads_gaql(clean_cid, headers, q_devices),
+        return_exceptions=True,
+    )
+
+    campaigns: list[GoogleAdsCampaignRow] = []
+    if isinstance(camp_res, list):
+        for r in camp_res:
+            c = r.get("campaign") or {}
+            m = r.get("metrics") or {}
+            imp = int(float(m.get("impressions") or 0))
+            clk = int(float(m.get("clicks") or 0))
+            spend = round(float(m.get("costMicros") or 0) / 1_000_000.0, 2)
+            conv = round(float(m.get("conversions") or 0), 1)
+            cval = float(m.get("conversionsValue") or 0)
+            ctr = round((float(m.get("ctr") or 0) * 100) if m.get("ctr") is not None else ((clk / imp * 100) if imp > 0 else 0.0), 2)
+            cpc = round(spend / clk, 2) if clk > 0 else 0.0
+            cpl = round(spend / conv, 2) if conv > 0 else 0.0
+            conv_rate = round((conv / clk) * 100, 2) if clk > 0 else 0.0
+            roas = round(cval / spend, 2) if spend > 0 and cval > 0 else 0.0
+            imp_share = round(float(m.get("searchImpressionShare") or 0) * 100, 1) if m.get("searchImpressionShare") is not None else 0.0
+            campaigns.append(
+                GoogleAdsCampaignRow(
+                    name=str(c.get("name") or "Campanha"),
+                    status=str(c.get("status") or "ENABLED"),
+                    channel=str(c.get("advertisingChannelType") or "SEARCH"),
+                    impressions=imp,
+                    clicks=clk,
+                    spend=spend,
+                    conversions=conv,
+                    ctr=ctr,
+                    cpc=cpc,
+                    cpl=cpl,
+                    conv_rate=conv_rate,
+                    roas=roas,
+                    impression_share=imp_share,
+                )
+            )
+
+    search_terms: list[GoogleAdsSearchTermRow] = []
+    if isinstance(term_res, list):
+        for r in term_res:
+            st = r.get("searchTermView") or {}
+            c = r.get("campaign") or {}
+            m = r.get("metrics") or {}
+            imp = int(float(m.get("impressions") or 0))
+            clk = int(float(m.get("clicks") or 0))
+            spend = round(float(m.get("costMicros") or 0) / 1_000_000.0, 2)
+            conv = round(float(m.get("conversions") or 0), 1)
+            ctr = round((clk / imp) * 100, 2) if imp > 0 else 0.0
+            search_terms.append(
+                GoogleAdsSearchTermRow(
+                    term=str(st.get("searchTerm") or ""),
+                    campaign_name=str(c.get("name") or ""),
+                    impressions=imp,
+                    clicks=clk,
+                    spend=spend,
+                    conversions=conv,
+                    ctr=ctr,
+                )
+            )
+
+    keywords: list[GoogleAdsKeywordRow] = []
+    if isinstance(kw_res, list):
+        for r in kw_res:
+            kw_obj = ((r.get("adGroupCriterion") or {}).get("keyword")) or {}
+            c = r.get("campaign") or {}
+            m = r.get("metrics") or {}
+            imp = int(float(m.get("impressions") or 0))
+            clk = int(float(m.get("clicks") or 0))
+            spend = round(float(m.get("costMicros") or 0) / 1_000_000.0, 2)
+            conv = round(float(m.get("conversions") or 0), 1)
+            ctr = round((clk / imp) * 100, 2) if imp > 0 else 0.0
+            keywords.append(
+                GoogleAdsKeywordRow(
+                    keyword=str(kw_obj.get("text") or ""),
+                    match_type=str(kw_obj.get("matchType") or ""),
+                    campaign_name=str(c.get("name") or ""),
+                    impressions=imp,
+                    clicks=clk,
+                    spend=spend,
+                    conversions=conv,
+                    ctr=ctr,
+                )
+            )
+
+    devices: list[GoogleAdsDeviceRow] = []
+    if isinstance(dev_res, list):
+        total_dev_clicks = sum(int(float((r.get("metrics") or {}).get("clicks") or 0)) for r in dev_res)
+        for r in dev_res:
+            seg = r.get("segments") or {}
+            m = r.get("metrics") or {}
+            clk = int(float(m.get("clicks") or 0))
+            devices.append(
+                GoogleAdsDeviceRow(
+                    device=str(seg.get("device") or "OTHER"),
+                    impressions=int(float(m.get("impressions") or 0)),
+                    clicks=clk,
+                    spend=round(float(m.get("costMicros") or 0) / 1_000_000.0, 2),
+                    conversions=round(float(m.get("conversions") or 0), 1),
+                    share_pct=round((clk / total_dev_clicks) * 100, 1) if total_dev_clicks > 0 else 0.0,
+                )
+            )
+        devices.sort(key=lambda d: d.clicks, reverse=True)
+
+    return GoogleAdsInsights(
+        period_note="Últimos 30 dias",
+        campaigns=campaigns,
+        keywords=keywords,
+        search_terms=search_terms,
+        devices=devices,
+    )
 
 
 async def sync_client_ads_and_ga4(req: MetricsSyncRequest) -> MetricsSyncResponse:
     warnings: list[str] = []
     ads_data: dict[str, dict[str, float | int]] = {}
     ga4_data: dict[str, dict[str, int]] = {}
+    ads_insights: GoogleAdsInsights | None = None
     ads_synced = False
     ga4_synced = False
 
@@ -403,6 +629,7 @@ async def sync_client_ads_and_ga4(req: MetricsSyncRequest) -> MetricsSyncRespons
     tasks: list[tuple[str, Any]] = []
     if has_ads_id and ads_ready:
         tasks.append(("ads", fetch_google_ads_monthly_metrics(req.google_ads_id, req.months)))
+        tasks.append(("ads_insights", fetch_google_ads_insights(req.google_ads_id)))
     if has_ga4_id and ga4_ready:
         tasks.append(("ga4", fetch_ga4_monthly_metrics(req.ga4_property_id, req.months)))
 
@@ -416,10 +643,13 @@ async def sync_client_ads_and_ga4(req: MetricsSyncRequest) -> MetricsSyncRespons
     results = await asyncio.gather(*(t[1] for t in tasks), return_exceptions=True)
     for (kind, _), res in zip(tasks, results):
         if isinstance(res, Exception):
-            warnings.append(f"Falha ao consultar {kind.upper()}: {res}")
+            if kind != "ads_insights":
+                warnings.append(f"Falha ao consultar {kind.upper()}: {res}")
         elif kind == "ads":
             ads_data = res
             ads_synced = True
+        elif kind == "ads_insights":
+            ads_insights = res
         elif kind == "ga4":
             ga4_data = res
             ga4_synced = True
@@ -474,5 +704,6 @@ async def sync_client_ads_and_ga4(req: MetricsSyncRequest) -> MetricsSyncRespons
         google_ads_synced=ads_synced,
         ga4_synced=ga4_synced,
         snapshots=snapshots,
+        ads_insights=ads_insights,
         warnings=warnings,
     )

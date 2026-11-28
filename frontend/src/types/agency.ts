@@ -452,12 +452,67 @@ export interface SystemHealthStatus {
   }
 }
 
+export interface GoogleAdsCampaignRow {
+  name: string
+  status: string
+  channel: string
+  impressions: number
+  clicks: number
+  spend: number
+  conversions: number
+  ctr: number
+  cpc: number
+  cpl: number
+  conv_rate: number
+  roas: number
+  impression_share: number
+}
+
+export interface GoogleAdsKeywordRow {
+  keyword: string
+  match_type: string
+  campaign_name: string
+  impressions: number
+  clicks: number
+  spend: number
+  conversions: number
+  ctr: number
+}
+
+export interface GoogleAdsSearchTermRow {
+  term: string
+  campaign_name: string
+  impressions: number
+  clicks: number
+  spend: number
+  conversions: number
+  ctr: number
+}
+
+export interface GoogleAdsDeviceRow {
+  device: string
+  impressions: number
+  clicks: number
+  spend: number
+  conversions: number
+  share_pct: number
+}
+
+export interface GoogleAdsInsights {
+  period_note: string
+  campaigns: GoogleAdsCampaignRow[]
+  keywords: GoogleAdsKeywordRow[]
+  search_terms: GoogleAdsSearchTermRow[]
+  devices: GoogleAdsDeviceRow[]
+}
+
 export interface MetricsSyncResult {
   ok: boolean
   google_ads_synced: boolean
   ga4_synced: boolean
   imported_count: number
   snapshots?: MetricSnapshot[]
+  ads_insights?: GoogleAdsInsights | null
   warnings: string[]
   error: string
 }

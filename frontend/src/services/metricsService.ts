@@ -1,5 +1,6 @@
 import { API_BASE_URL, getSupabase } from '../lib/supabase'
 import type {
+  GoogleAdsInsights,
   MetricSnapshot,
   MetricSnapshotInput,
   MetricSource,
@@ -7,6 +8,28 @@ import type {
 } from '../types/agency'
 
 const STORAGE_KEY = 'agency_os_metrics_v2'
+const INSIGHTS_STORAGE_KEY = 'agency_os_ads_insights_v1'
+
+function readLocalInsightsMap(): Record<string, GoogleAdsInsights> {
+  try {
+    const raw = localStorage.getItem(INSIGHTS_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as Record<string, GoogleAdsInsights>
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeLocalInsights(clientId: string, insights: GoogleAdsInsights): void {
+  try {
+    const map = readLocalInsightsMap()
+    map[clientId] = insights
+    localStorage.setItem(INSIGHTS_STORAGE_KEY, JSON.stringify(map))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function readLocalMetrics(): MetricSnapshot[] {
   try {
@@ -154,6 +177,11 @@ export const metricsService = {
     return createdList
   },
 
+  getCachedAdsInsights(clientId: string): GoogleAdsInsights | null {
+    const map = readLocalInsightsMap()
+    return map[clientId] ?? null
+  },
+
   async syncFromApis(params: {
     client_id: string
     google_ads_id: string
@@ -193,6 +221,7 @@ export const metricsService = {
         roas: number
         sessions: number
       }>
+      ads_insights?: GoogleAdsInsights | null
       warnings?: string[]
       error?: string
     }
@@ -206,6 +235,10 @@ export const metricsService = {
         warnings: data.warnings ?? [],
         error: data.error || 'Falha ao sincronizar métricas.',
       }
+    }
+
+    if (data.ads_insights) {
+      writeLocalInsights(params.client_id, data.ads_insights)
     }
 
     const nowIso = new Date().toISOString()
@@ -286,6 +319,7 @@ export const metricsService = {
           ga4_synced: data.ga4_synced,
           imported_count: importedCount || refreshed.length,
           snapshots: refreshed.length > 0 ? refreshed : mappedSnapshots,
+          ads_insights: data.ads_insights ?? this.getCachedAdsInsights(params.client_id),
           warnings,
           error: '',
         }
@@ -320,6 +354,7 @@ export const metricsService = {
       ga4_synced: data.ga4_synced,
       imported_count: importedCount,
       snapshots: mergedLocal.sort((a, b) => a.period_start.localeCompare(b.period_start)),
+      ads_insights: data.ads_insights ?? this.getCachedAdsInsights(params.client_id),
       warnings,
       error: '',
     }

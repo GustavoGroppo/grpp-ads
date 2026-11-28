@@ -215,12 +215,21 @@ async def fetch_google_ads_monthly_metrics(
     if mcc:
         headers["login-customer-id"] = mcc
 
-    url = f"https://googleads.googleapis.com/v19/customers/{clean_cid}/googleAds:searchStream"
+    chunks = None
+    last_err = ""
     async with httpx.AsyncClient(timeout=25.0) as client:
-        resp = await client.post(url, headers=headers, json={"query": gaql})
-        if resp.status_code != 200:
-            raise RuntimeError(f"Google Ads API HTTP {resp.status_code}: {resp.text[:240]}")
-        chunks = resp.json()
+        for api_ver in ("v26", "v25", "v24", "v23"):
+            url = f"https://googleads.googleapis.com/{api_ver}/customers/{clean_cid}/googleAds:searchStream"
+            resp = await client.post(url, headers=headers, json={"query": gaql})
+            if resp.status_code == 200:
+                chunks = resp.json()
+                break
+            last_err = f"Google Ads API ({api_ver}) HTTP {resp.status_code}: {resp.text[:260]}"
+            if resp.status_code not in (404, 410):
+                break
+
+    if chunks is None:
+        raise RuntimeError(last_err or "Google Ads API não respondeu.")
 
     monthly: dict[str, dict[str, float | int]] = {}
     if not isinstance(chunks, list):
@@ -308,26 +317,40 @@ async def sync_client_ads_and_ga4(req: MetricsSyncRequest) -> MetricsSyncRespons
             error=" | ".join(warnings) or "Nenhuma métrica retornada pelas APIs.",
         )
 
-    all_months = sorted(set(ads_data.keys()) | set(ga4_data.keys()))
     snapshots: list[SyncedMetricRow] = []
-    for period_start in all_months:
-        ads_row = ads_data.get(period_start, {})
-        ga4_row = ga4_data.get(period_start, {})
-        source = "google_ads" if period_start in ads_data else "ga4"
-        conversions = int(ads_row.get("conversions", 0)) if period_start in ads_data else int(ga4_row.get("conversions", 0))
 
+    for period_start in sorted(ads_data.keys()):
+        ads_row = ads_data[period_start]
         snapshots.append(
             SyncedMetricRow(
                 period_start=period_start,
                 period_end=period_start,
                 period_label=_month_label_from_yyyy_mm(period_start),
-                source=source,
+                source="google_ads",
                 spend=float(ads_row.get("spend", 0.0)),
                 impressions=int(ads_row.get("impressions", 0)),
                 clicks=int(ads_row.get("clicks", 0)),
-                conversions=conversions,
+                conversions=int(ads_row.get("conversions", 0)),
                 cpc=float(ads_row.get("cpc", 0.0)),
                 roas=float(ads_row.get("roas", 0.0)),
+                sessions=0,
+            )
+        )
+
+    for period_start in sorted(ga4_data.keys()):
+        ga4_row = ga4_data[period_start]
+        snapshots.append(
+            SyncedMetricRow(
+                period_start=period_start,
+                period_end=period_start,
+                period_label=_month_label_from_yyyy_mm(period_start),
+                source="ga4",
+                spend=0.0,
+                impressions=0,
+                clicks=0,
+                conversions=int(ga4_row.get("conversions", 0)),
+                cpc=0.0,
+                roas=0.0,
                 sessions=int(ga4_row.get("sessions", 0)),
             )
         )

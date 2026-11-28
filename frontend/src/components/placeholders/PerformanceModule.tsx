@@ -25,6 +25,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
   const [selectedClientId, setSelectedClientId] = useState<string>(
     clients[0]?.id ?? '',
   )
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'google_ads' | 'ga4'>('all')
   const [snapshots, setSnapshots] = useState<MetricSnapshot[]>([])
   const [showAddForm, setShowAddForm] = useState(false)
   const [periodStart, setPeriodStart] = useState(
@@ -48,19 +49,57 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
     metricsService.listByClient(selectedClientId).then(setSnapshots)
   }, [selectedClientId])
 
+  const filteredSnapshots = useMemo(() => {
+    if (sourceFilter === 'all') return snapshots
+    return snapshots.filter((s) => s.source === sourceFilter)
+  }, [snapshots, sourceFilter])
+
+  const chartSeries = useMemo(() => {
+    if (sourceFilter !== 'all') return filteredSnapshots
+    const byMonth = new Map<string, MetricSnapshot>()
+    for (const s of filteredSnapshots) {
+      const existing = byMonth.get(s.period_start)
+      if (!existing) {
+        byMonth.set(s.period_start, { ...s })
+      } else {
+        const mergedSpend = existing.spend + s.spend
+        const mergedClicks = existing.clicks + s.clicks
+        byMonth.set(s.period_start, {
+          ...existing,
+          spend: mergedSpend,
+          impressions: existing.impressions + s.impressions,
+          clicks: mergedClicks,
+          conversions:
+            existing.source === 'google_ads'
+              ? existing.conversions
+              : s.source === 'google_ads'
+                ? s.conversions
+                : existing.conversions + s.conversions,
+          sessions: existing.sessions + s.sessions,
+          cpc: mergedClicks > 0 ? Number((mergedSpend / mergedClicks).toFixed(2)) : existing.cpc || s.cpc,
+          roas: existing.roas || s.roas,
+        })
+      }
+    }
+    return Array.from(byMonth.values()).sort((a, b) =>
+      a.period_start.localeCompare(b.period_start),
+    )
+  }, [filteredSnapshots, sourceFilter])
+
   const totals = useMemo(() => {
-    const totalSpend = snapshots.reduce((sum, s) => sum + s.spend, 0)
-    const totalClicks = snapshots.reduce((sum, s) => sum + s.clicks, 0)
-    const totalConversions = snapshots.reduce((sum, s) => sum + s.conversions, 0)
-    const totalSessions = snapshots.reduce((sum, s) => sum + s.sessions, 0)
+    const totalSpend = chartSeries.reduce((sum, s) => sum + s.spend, 0)
+    const totalClicks = chartSeries.reduce((sum, s) => sum + s.clicks, 0)
+    const totalConversions = chartSeries.reduce((sum, s) => sum + s.conversions, 0)
+    const totalSessions = chartSeries.reduce((sum, s) => sum + s.sessions, 0)
     const avgCpc = totalClicks > 0 ? totalSpend / totalClicks : 0
+    const roasRows = chartSeries.filter((s) => s.roas > 0)
     const avgRoas =
-      snapshots.length > 0
-        ? snapshots.reduce((sum, s) => sum + s.roas, 0) / snapshots.length
+      roasRows.length > 0
+        ? roasRows.reduce((sum, s) => sum + s.roas, 0) / roasRows.length
         : 0
 
-    const last = snapshots[snapshots.length - 1]
-    const prev = snapshots[snapshots.length - 2]
+    const last = chartSeries[chartSeries.length - 1]
+    const prev = chartSeries[chartSeries.length - 2]
     const convDeltaPct =
       last && prev && prev.conversions > 0
         ? ((last.conversions - prev.conversions) / prev.conversions) * 100
@@ -80,7 +119,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       convDeltaPct,
       cpcDeltaPct,
     }
-  }, [snapshots])
+  }, [chartSeries])
 
   const handleAddSnapshot = async (e: FormEvent) => {
     e.preventDefault()
@@ -157,8 +196,14 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
         .filter(Boolean)
         .join(' + ')
       const warnSuffix = res.warnings.length ? ` (${res.warnings.join(' | ')})` : ''
+      if (res.imported_count === 0) {
+        setSyncError(
+          `Conectado em ${origins || 'API'}, mas nenhum dado foi retornado nos últimos 6 meses. Confira o ID do Google Ads / GA4 na ficha do cliente.${warnSuffix}`,
+        )
+        return
+      }
       setFeedback(
-        `Sincronizado via ${origins}: ${res.imported_count} mês(es) atualizados.${warnSuffix}`,
+        `Sincronizado via ${origins}: ${res.imported_count} registro(s) atualizados.${warnSuffix}`,
       )
       setTimeout(() => setFeedback(''), 5000)
     } catch (err) {
@@ -220,6 +265,29 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
               </option>
             ))}
           </select>
+
+          <div className="inline-flex rounded-lg border border-zinc-800 bg-[#111114] p-0.5 text-[11px]">
+            {(
+              [
+                { id: 'all', label: 'Todos' },
+                { id: 'google_ads', label: 'Só Google Ads' },
+                { id: 'ga4', label: 'Só GA4' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSourceFilter(opt.id)}
+                className={`rounded-md px-2.5 py-1.5 font-medium transition-colors ${
+                  sourceFilter === opt.id
+                    ? 'bg-zinc-800 text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
 
           <button
             type="button"
@@ -437,7 +505,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
 
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={snapshots}>
+              <AreaChart data={chartSeries}>
                 <defs>
                   <linearGradient id="spendGradient" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="5%" stopColor={brandColor} stopOpacity={0.35} />
@@ -493,7 +561,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
 
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={snapshots}>
+              <BarChart data={chartSeries}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
                 <XAxis dataKey="period_label" stroke="#71717a" fontSize={11} />
                 <YAxis stroke="#71717a" fontSize={11} />
@@ -538,7 +606,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
 
         <div className="h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={snapshots}>
+            <LineChart data={chartSeries}>
               <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
               <XAxis dataKey="period_label" stroke="#71717a" fontSize={11} />
               <YAxis stroke="#71717a" fontSize={11} />
@@ -578,7 +646,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
             Histórico Mensal Detalhado ({selectedClient?.name})
           </h3>
           <span className="font-mono text-xs text-zinc-500">
-            {snapshots.length} meses registrados
+            {filteredSnapshots.length} registro(s) exibidos
           </span>
         </div>
         <div className="overflow-x-auto">
@@ -596,7 +664,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-800/60 font-mono text-xs">
-              {snapshots.map((snap) => (
+              {filteredSnapshots.map((snap) => (
                 <tr key={snap.id} className="hover:bg-zinc-900/60">
                   <td className="px-5 py-3 font-sans font-medium text-zinc-100">
                     {snap.period_label}

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-import httpx
+import requests
 from pydantic import BaseModel
 
 from app.core.config import ROOT_ENV, settings
@@ -159,15 +159,16 @@ async def fetch_ga4_monthly_metrics(
         "orderBys": [{"dimension": {"dimensionName": "yearMonth"}}],
     }
 
-    async with httpx.AsyncClient(timeout=20.0) as client:
-        resp = await client.post(
-            url,
-            headers={"Authorization": f"Bearer {token}"},
-            json=payload,
-        )
-        if resp.status_code != 200:
-            raise RuntimeError(f"GA4 API HTTP {resp.status_code}: {resp.text[:220]}")
-        data = resp.json()
+    resp = await asyncio.to_thread(
+        requests.post,
+        url,
+        headers={"Authorization": f"Bearer {token}"},
+        json=payload,
+        timeout=20.0,
+    )
+    if resp.status_code != 200:
+        raise RuntimeError(f"GA4 API HTTP {resp.status_code}: {resp.text[:220]}")
+    data = resp.json()
 
     monthly: dict[str, dict[str, int]] = {}
     for row in data.get("rows") or []:
@@ -217,16 +218,21 @@ async def fetch_google_ads_monthly_metrics(
 
     chunks = None
     last_err = ""
-    async with httpx.AsyncClient(timeout=25.0) as client:
-        for api_ver in ("v26", "v25", "v24", "v23"):
-            url = f"https://googleads.googleapis.com/{api_ver}/customers/{clean_cid}/googleAds:searchStream"
-            resp = await client.post(url, headers=headers, json={"query": gaql})
-            if resp.status_code == 200:
-                chunks = resp.json()
-                break
-            last_err = f"Google Ads API ({api_ver}) HTTP {resp.status_code}: {resp.text[:260]}"
-            if resp.status_code not in (404, 410):
-                break
+    for api_ver in ("v26", "v25", "v24", "v23"):
+        url = f"https://googleads.googleapis.com/{api_ver}/customers/{clean_cid}/googleAds:searchStream"
+        resp = await asyncio.to_thread(
+            requests.post,
+            url,
+            headers=headers,
+            json={"query": gaql},
+            timeout=25.0,
+        )
+        if resp.status_code == 200:
+            chunks = resp.json()
+            break
+        last_err = f"Google Ads API ({api_ver}) HTTP {resp.status_code}: {resp.text[:260]}"
+        if resp.status_code not in (404, 410):
+            break
 
     if chunks is None:
         raise RuntimeError(last_err or "Google Ads API não respondeu.")

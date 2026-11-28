@@ -207,73 +207,119 @@ export const metricsService = {
       }
     }
 
-    const existing = await this.listByClient(params.client_id)
+    const nowIso = new Date().toISOString()
+    const mappedSnapshots: MetricSnapshot[] = data.snapshots.map((row, idx) => ({
+      id: `sync-${row.source}-${row.period_start}-${idx}`,
+      client_id: params.client_id,
+      period_start: row.period_start,
+      period_end: row.period_end,
+      period_label: row.period_label,
+      source: row.source,
+      spend: row.spend,
+      impressions: row.impressions,
+      clicks: row.clicks,
+      conversions: row.conversions,
+      cpc: row.cpc,
+      roas: row.roas,
+      sessions: row.sessions,
+      created_at: nowIso,
+    }))
+
+    const warnings = [...(data.warnings ?? [])]
     const supabase = getSupabase()
     let importedCount = 0
 
-    for (const row of data.snapshots) {
-      const match = existing.find(
-        (item) => item.period_start === row.period_start && item.source === row.source,
-      )
-      if (match && supabase) {
-        const { error } = await supabase
-          .from('metrics_snapshots')
-          .update({
-            spend: row.spend,
-            impressions: row.impressions,
-            clicks: row.clicks,
-            conversions: row.conversions,
-            cpc: row.cpc,
-            roas: row.roas,
-            sessions: row.sessions,
-          })
-          .eq('id', match.id)
-        if (error) throw new Error(error.message)
-        importedCount += 1
-      } else if (match) {
-        const all = readLocalMetrics()
-        writeLocalMetrics(
-          all.map((item) =>
-            item.id === match.id
-              ? {
-                  ...item,
-                  spend: row.spend,
-                  impressions: row.impressions,
-                  clicks: row.clicks,
-                  conversions: row.conversions,
-                  cpc: row.cpc,
-                  roas: row.roas,
-                  sessions: row.sessions,
-                }
-              : item,
-          ),
-        )
-        importedCount += 1
-      } else {
-        await this.create({
-          client_id: params.client_id,
-          period_start: row.period_start,
-          period_end: row.period_end,
-          period_label: row.period_label,
-          source: row.source,
-          spend: row.spend,
-          impressions: row.impressions,
-          clicks: row.clicks,
-          conversions: row.conversions,
-          cpc: row.cpc,
-          roas: row.roas,
-          sessions: row.sessions,
-        })
-        importedCount += 1
+    if (supabase) {
+      try {
+        const existing = await this.listByClient(params.client_id)
+        const toInsert: Array<Record<string, unknown>> = []
+
+        for (const row of data.snapshots) {
+          const match = existing.find(
+            (item) => item.period_start === row.period_start && item.source === row.source,
+          )
+          if (match) {
+            const { error } = await supabase
+              .from('metrics_snapshots')
+              .update({
+                spend: row.spend,
+                impressions: row.impressions,
+                clicks: row.clicks,
+                conversions: row.conversions,
+                cpc: row.cpc,
+                roas: row.roas,
+                sessions: row.sessions,
+              })
+              .eq('id', match.id)
+            if (error) throw new Error(error.message)
+            importedCount += 1
+          } else {
+            toInsert.push({
+              client_id: params.client_id,
+              period_start: row.period_start,
+              period_end: row.period_end,
+              source: row.source,
+              spend: row.spend,
+              impressions: row.impressions,
+              clicks: row.clicks,
+              conversions: row.conversions,
+              cpc: row.cpc,
+              roas: row.roas,
+              sessions: row.sessions,
+            })
+          }
+        }
+
+        if (toInsert.length > 0) {
+          const { error: insertErr } = await supabase
+            .from('metrics_snapshots')
+            .insert(toInsert)
+          if (insertErr) throw new Error(insertErr.message)
+          importedCount += toInsert.length
+        }
+
+        const refreshed = await this.listByClient(params.client_id)
+        return {
+          ok: true,
+          google_ads_synced: data.google_ads_synced,
+          ga4_synced: data.ga4_synced,
+          imported_count: importedCount || refreshed.length,
+          snapshots: refreshed.length > 0 ? refreshed : mappedSnapshots,
+          warnings,
+          error: '',
+        }
+      } catch (dbErr) {
+        const msg = dbErr instanceof Error ? dbErr.message : 'Erro ao gravar no Supabase.'
+        warnings.push(`Aviso Supabase: ${msg}`)
       }
     }
 
+    // Fallback localStorage (ou caso Supabase tenha falhado permissão/schema)
+    const allLocal = readLocalMetrics()
+    const otherClients = allLocal.filter((m) => m.client_id !== params.client_id)
+    const existingLocal = allLocal.filter((m) => m.client_id === params.client_id)
+    const mergedLocal = [...existingLocal]
+
+    for (const snap of mappedSnapshots) {
+      const idx = mergedLocal.findIndex(
+        (m) => m.period_start === snap.period_start && m.source === snap.source,
+      )
+      if (idx >= 0) {
+        mergedLocal[idx] = { ...mergedLocal[idx], ...snap, id: mergedLocal[idx].id }
+      } else {
+        mergedLocal.push(snap)
+      }
+      importedCount += 1
+    }
+
+    writeLocalMetrics([...otherClients, ...mergedLocal])
     return {
       ok: true,
       google_ads_synced: data.google_ads_synced,
       ga4_synced: data.ga4_synced,
       imported_count: importedCount,
-      warnings: data.warnings ?? [],
+      snapshots: mergedLocal.sort((a, b) => a.period_start.localeCompare(b.period_start)),
+      warnings,
       error: '',
     }
   },

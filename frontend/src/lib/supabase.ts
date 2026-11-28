@@ -6,8 +6,13 @@ export const STORAGE_BUCKET =
   (import.meta.env.VITE_SUPABASE_STORAGE_BUCKET as string | undefined)?.trim() ||
   'agency-assets'
 
-export const API_BASE_URL =
+const rawApiBase =
   (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim() ?? ''
+
+export const API_BASE_URL =
+  typeof window !== 'undefined' && window.location.port === '8000'
+    ? ''
+    : rawApiBase
 
 function validateCredentials(url: string, anonKey: string): boolean {
   const cleanUrl = url.trim()

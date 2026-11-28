@@ -25,6 +25,13 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
   const [selectedClientId, setSelectedClientId] = useState<string>(
     clients[0]?.id ?? '',
   )
+  const effectiveClientId = useMemo(
+    () =>
+      clients.some((c) => c.id === selectedClientId)
+        ? selectedClientId
+        : (clients[0]?.id ?? ''),
+    [clients, selectedClientId],
+  )
   const [sourceFilter, setSourceFilter] = useState<'all' | 'google_ads' | 'ga4'>('all')
   const [snapshots, setSnapshots] = useState<MetricSnapshot[]>([])
   const [showAddForm, setShowAddForm] = useState(false)
@@ -38,16 +45,33 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
   const [sessions, setSessions] = useState(0)
   const roas = 0
   const [feedback, setFeedback] = useState('')
+  const [syncingApis, setSyncingApis] = useState(false)
+  const [syncError, setSyncError] = useState('')
 
   const selectedClient = useMemo(
-    () => clients.find((c) => c.id === selectedClientId) ?? null,
-    [clients, selectedClientId],
+    () => clients.find((c) => c.id === effectiveClientId) ?? null,
+    [clients, effectiveClientId],
   )
 
   useEffect(() => {
-    if (!selectedClientId) return
-    metricsService.listByClient(selectedClientId).then(setSnapshots)
-  }, [selectedClientId])
+    if (!effectiveClientId) return
+    let active = true
+    metricsService
+      .listByClient(effectiveClientId)
+      .then((rows) => {
+        if (active) setSnapshots(rows)
+      })
+      .catch((err) => {
+        if (active) {
+          setSyncError(
+            err instanceof Error ? err.message : 'Erro ao carregar métricas do cliente.',
+          )
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [effectiveClientId])
 
   const filteredSnapshots = useMemo(() => {
     if (sourceFilter === 'all') return snapshots
@@ -123,7 +147,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
 
   const handleAddSnapshot = async (e: FormEvent) => {
     e.preventDefault()
-    if (!selectedClientId) return
+    if (!effectiveClientId) return
     const cpc = clicks > 0 ? Number((spend / clicks).toFixed(2)) : 0
     const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
     const parts = periodStart.split('-')
@@ -133,7 +157,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
         : periodStart
 
     await metricsService.create({
-      client_id: selectedClientId,
+      client_id: effectiveClientId,
       period_start: periodStart,
       period_end: periodStart,
       period_label: label,
@@ -146,7 +170,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       roas: Number(roas),
       sessions: Number(sessions),
     })
-    const updated = await metricsService.listByClient(selectedClientId)
+    const updated = await metricsService.listByClient(effectiveClientId)
     setSnapshots(updated)
     setShowAddForm(false)
     setFeedback('Período registrado nos gráficos do cliente.')
@@ -155,11 +179,11 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
 
   const handleCsvUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (!file || !selectedClientId) return
+    if (!file || !effectiveClientId) return
     const text = await file.text()
     try {
-      const imported = await metricsService.importCsv(selectedClientId, text)
-      const updated = await metricsService.listByClient(selectedClientId)
+      const imported = await metricsService.importCsv(effectiveClientId, text)
+      const updated = await metricsService.listByClient(effectiveClientId)
       setSnapshots(updated)
       setFeedback(`${imported.length} período(s) importado(s) do CSV com sucesso.`)
       setTimeout(() => setFeedback(''), 3500)
@@ -167,9 +191,6 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       setFeedback(err instanceof Error ? err.message : 'Erro ao importar CSV.')
     }
   }
-
-  const [syncingApis, setSyncingApis] = useState(false)
-  const [syncError, setSyncError] = useState('')
 
   const handleSyncApis = async () => {
     if (!selectedClient) return
@@ -187,8 +208,12 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
         setSyncError(res.error || 'Não foi possível sincronizar.')
         return
       }
-      const updated = await metricsService.listByClient(selectedClient.id)
-      setSnapshots(updated)
+      if (res.snapshots && res.snapshots.length > 0) {
+        setSnapshots(res.snapshots)
+      } else {
+        const updated = await metricsService.listByClient(selectedClient.id)
+        setSnapshots(updated)
+      }
       const origins = [
         res.google_ads_synced ? 'Google Ads' : null,
         res.ga4_synced ? 'GA4' : null,
@@ -196,16 +221,16 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
         .filter(Boolean)
         .join(' + ')
       const warnSuffix = res.warnings.length ? ` (${res.warnings.join(' | ')})` : ''
-      if (res.imported_count === 0) {
+      if (res.imported_count === 0 && !(res.snapshots && res.snapshots.length > 0)) {
         setSyncError(
           `Conectado em ${origins || 'API'}, mas nenhum dado foi retornado nos últimos 6 meses. Confira o ID do Google Ads / GA4 na ficha do cliente.${warnSuffix}`,
         )
         return
       }
       setFeedback(
-        `Sincronizado via ${origins}: ${res.imported_count} registro(s) atualizados.${warnSuffix}`,
+        `Sincronizado via ${origins}: ${res.imported_count || res.snapshots?.length || 0} registro(s) carregados.${warnSuffix}`,
       )
-      setTimeout(() => setFeedback(''), 5000)
+      setTimeout(() => setFeedback(''), 6000)
     } catch (err) {
       setSyncError(
         err instanceof Error ? err.message : 'Erro ao sincronizar Google Ads / GA4.',
@@ -251,11 +276,21 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
           <p className="mt-1 text-sm text-zinc-400">
             Evolução mensal de Investimento, Cliques, Conversões, CPC, ROAS e Sessões.
           </p>
+          {selectedClient && (
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-mono text-zinc-400">
+              <span className="rounded border border-zinc-800 bg-zinc-900/70 px-2 py-0.5">
+                Ads ID: {selectedClient.google_ads_id || 'não informado'}
+              </span>
+              <span className="rounded border border-zinc-800 bg-zinc-900/70 px-2 py-0.5">
+                GA4 ID: {selectedClient.ga4_property_id || 'não informado'}
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
           <select
-            value={selectedClientId}
+            value={effectiveClientId}
             onChange={(e) => setSelectedClientId(e.target.value)}
             className="rounded-lg border border-zinc-800 bg-[#111114] px-3.5 py-2 text-xs font-medium text-zinc-100 focus:border-blue-500 focus:outline-none"
           >

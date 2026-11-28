@@ -457,6 +457,7 @@ export interface MetricsSyncResult {
   google_ads_synced: boolean
   ga4_synced: boolean
   imported_count: number
+  snapshots?: MetricSnapshot[]
   warnings: string[]
   error: string
 }

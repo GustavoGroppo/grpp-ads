@@ -50,6 +50,12 @@ class EnvSaveRequest(BaseModel):
     pexels_api_key: str = ""
     unsplash_access_key: str = ""
     google_places_api_key: str = ""
+    google_ads_developer_token: str = ""
+    google_ads_client_id: str = ""
+    google_ads_client_secret: str = ""
+    google_ads_refresh_token: str = ""
+    google_ads_mcc_customer_id: str = ""
+    ga4_credentials_json_path: str = ""
     agency_name: str = ""
 
 
@@ -79,6 +85,13 @@ async def health_check() -> dict:
             "pixabay_configured": bool(settings.pixabay_api_key),
             "pexels_configured": bool(settings.pexels_api_key),
             "unsplash_configured": bool(settings.unsplash_access_key),
+            "google_ads_configured": bool(
+                settings.google_ads_developer_token
+                and settings.google_ads_client_id
+                and settings.google_ads_client_secret
+                and settings.google_ads_refresh_token
+            ),
+            "ga4_configured": bool(settings.ga4_credentials_json_path),
         },
     }
 
@@ -109,6 +122,13 @@ async def get_public_config() -> dict:
             "pixabay_configured": bool(settings.pixabay_api_key),
             "pexels_configured": bool(settings.pexels_api_key),
             "unsplash_configured": bool(settings.unsplash_access_key),
+            "google_ads_configured": bool(
+                settings.google_ads_developer_token
+                and settings.google_ads_client_id
+                and settings.google_ads_client_secret
+                and settings.google_ads_refresh_token
+            ),
+            "ga4_configured": bool(settings.ga4_credentials_json_path),
         },
     }
 
@@ -149,6 +169,23 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
         pexels_key = pick(payload.pexels_api_key, "PEXELS_API_KEY")
         unsplash_key = pick(payload.unsplash_access_key, "UNSPLASH_ACCESS_KEY")
         places_key = pick(payload.google_places_api_key, "GOOGLE_PLACES_API_KEY")
+        gads_dev = pick(payload.google_ads_developer_token, "GOOGLE_ADS_DEVELOPER_TOKEN")
+        gads_cid = pick(payload.google_ads_client_id, "GOOGLE_ADS_CLIENT_ID")
+        gads_csec = pick(payload.google_ads_client_secret, "GOOGLE_ADS_CLIENT_SECRET")
+        gads_rtok = pick(payload.google_ads_refresh_token, "GOOGLE_ADS_REFRESH_TOKEN")
+        gads_mcc = pick(payload.google_ads_mcc_customer_id, "GOOGLE_ADS_MCC_CUSTOMER_ID")
+
+        raw_ga4 = (payload.ga4_credentials_json_path or "").strip()
+        if raw_ga4.startswith("{"):
+            import json as _json
+
+            parsed_sa = _json.loads(raw_ga4)
+            sa_file = ROOT_ENV.parent / "backend" / "ga4-service-account.json"
+            sa_file.write_text(_json.dumps(parsed_sa, indent=2), encoding="utf-8")
+            ga4_path = str(sa_file)
+        else:
+            ga4_path = pick(raw_ga4, "GA4_CREDENTIALS_JSON_PATH")
+
         agency = pick(payload.agency_name, "AGENCY_NAME", default="Agency OS")
 
         lines = [
@@ -179,6 +216,13 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
             f"PEXELS_API_KEY={pexels_key}",
             f"UNSPLASH_ACCESS_KEY={unsplash_key}",
             f"GOOGLE_PLACES_API_KEY={places_key}",
+            "",
+            f"GOOGLE_ADS_DEVELOPER_TOKEN={gads_dev}",
+            f"GOOGLE_ADS_CLIENT_ID={gads_cid}",
+            f"GOOGLE_ADS_CLIENT_SECRET={gads_csec}",
+            f"GOOGLE_ADS_REFRESH_TOKEN={gads_rtok}",
+            f"GOOGLE_ADS_MCC_CUSTOMER_ID={gads_mcc}",
+            f"GA4_CREDENTIALS_JSON_PATH={ga4_path}",
             f"AGENCY_NAME={agency}",
             "",
         ]
@@ -196,6 +240,12 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
         settings.pexels_api_key = pexels_key
         settings.unsplash_access_key = unsplash_key
         settings.google_places_api_key = places_key
+        settings.google_ads_developer_token = gads_dev
+        settings.google_ads_client_id = gads_cid
+        settings.google_ads_client_secret = gads_csec
+        settings.google_ads_refresh_token = gads_rtok
+        settings.google_ads_mcc_customer_id = gads_mcc
+        settings.ga4_credentials_json_path = ga4_path
         settings.agency_name = agency
 
         return {
@@ -216,6 +266,8 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
                 "pixabay_configured": bool(pixabay_key),
                 "pexels_configured": bool(pexels_key),
                 "unsplash_configured": bool(unsplash_key),
+                "google_ads_configured": bool(gads_dev and gads_cid and gads_csec and gads_rtok),
+                "ga4_configured": bool(ga4_path),
             },
         }
     except Exception as exc:

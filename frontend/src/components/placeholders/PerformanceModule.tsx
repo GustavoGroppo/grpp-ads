@@ -1,4 +1,4 @@
-import { Plus, TrendingUp, UploadCloud } from 'lucide-react'
+import { Plus, RefreshCw, TrendingUp, UploadCloud } from 'lucide-react'
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
   Area,
@@ -129,6 +129,47 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
     }
   }
 
+  const [syncingApis, setSyncingApis] = useState(false)
+  const [syncError, setSyncError] = useState('')
+
+  const handleSyncApis = async () => {
+    if (!selectedClient) return
+    setSyncingApis(true)
+    setSyncError('')
+    setFeedback('')
+    try {
+      const res = await metricsService.syncFromApis({
+        client_id: selectedClient.id,
+        google_ads_id: selectedClient.google_ads_id ?? '',
+        ga4_property_id: selectedClient.ga4_property_id ?? '',
+        months: 6,
+      })
+      if (!res.ok) {
+        setSyncError(res.error || 'Não foi possível sincronizar.')
+        return
+      }
+      const updated = await metricsService.listByClient(selectedClient.id)
+      setSnapshots(updated)
+      const origins = [
+        res.google_ads_synced ? 'Google Ads' : null,
+        res.ga4_synced ? 'GA4' : null,
+      ]
+        .filter(Boolean)
+        .join(' + ')
+      const warnSuffix = res.warnings.length ? ` (${res.warnings.join(' | ')})` : ''
+      setFeedback(
+        `Sincronizado via ${origins}: ${res.imported_count} mês(es) atualizados.${warnSuffix}`,
+      )
+      setTimeout(() => setFeedback(''), 5000)
+    } catch (err) {
+      setSyncError(
+        err instanceof Error ? err.message : 'Erro ao sincronizar Google Ads / GA4.',
+      )
+    } finally {
+      setSyncingApis(false)
+    }
+  }
+
   const brandColor = selectedClient?.brand_colors.primary || '#3b82f6'
 
   if (clients.length === 0) {
@@ -180,6 +221,17 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
             ))}
           </select>
 
+          <button
+            type="button"
+            onClick={() => void handleSyncApis()}
+            disabled={syncingApis}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50"
+            title="Puxar dados automáticos dos últimos 6 meses via Google Ads API e GA4 Data API"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${syncingApis ? 'animate-spin' : ''}`} />
+            {syncingApis ? 'Sincronizando...' : 'Sincronizar Ads / GA4'}
+          </button>
+
           <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:bg-zinc-900">
             <UploadCloud className="h-3.5 w-3.5 text-blue-400" />
             Importar CSV
@@ -205,6 +257,12 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       {feedback && (
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
           {feedback}
+        </div>
+      )}
+
+      {syncError && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          {syncError}
         </div>
       )}
 

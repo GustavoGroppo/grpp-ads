@@ -447,7 +447,18 @@ export interface SystemHealthStatus {
     pixabay_configured?: boolean
     pexels_configured?: boolean
     unsplash_configured?: boolean
+    google_ads_configured?: boolean
+    ga4_configured?: boolean
   }
+}
+
+export interface MetricsSyncResult {
+  ok: boolean
+  google_ads_synced: boolean
+  ga4_synced: boolean
+  imported_count: number
+  warnings: string[]
+  error: string
 }
 
 declare global {

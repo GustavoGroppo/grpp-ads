@@ -45,6 +45,8 @@ interface PublicConfigPayload {
     pixabay_configured?: boolean
     pexels_configured?: boolean
     unsplash_configured?: boolean
+    google_ads_configured?: boolean
+    ga4_configured?: boolean
   }
 }
 
@@ -76,6 +78,14 @@ export function ConnectionsModal({
   const [falApiKey, setFalApiKey] = useState('')
   const [unsplashKey, setUnsplashKey] = useState('')
   const [placesApiKey, setPlacesApiKey] = useState('')
+
+  // Google Ads API & GA4 Data API (Sincronização Automática)
+  const [googleAdsDevToken, setGoogleAdsDevToken] = useState('')
+  const [googleAdsClientId, setGoogleAdsClientId] = useState('')
+  const [googleAdsClientSecret, setGoogleAdsClientSecret] = useState('')
+  const [googleAdsRefreshToken, setGoogleAdsRefreshToken] = useState('')
+  const [googleAdsMccId, setGoogleAdsMccId] = useState('')
+  const [ga4JsonInput, setGa4JsonInput] = useState('')
 
   const [savingEnv, setSavingEnv] = useState(false)
   const [saveFeedback, setSaveFeedback] = useState('')
@@ -155,6 +165,8 @@ export function ConnectionsModal({
   const unsplashReady = Boolean(config?.services.unsplash_configured)
   const placesReady = Boolean(config?.services.google_places_configured)
   const serviceRoleReady = Boolean(config?.services.supabase_service_role_configured)
+  const googleAdsReady = Boolean(config?.services.google_ads_configured)
+  const ga4Ready = Boolean(config?.services.ga4_configured)
 
   const aiImageEnginesCount =
     (cloudflareReady ? 1 : 0) +
@@ -193,6 +205,12 @@ export function ConnectionsModal({
           fal_api_key: falApiKey,
           unsplash_access_key: unsplashKey,
           google_places_api_key: placesApiKey,
+          google_ads_developer_token: googleAdsDevToken,
+          google_ads_client_id: googleAdsClientId,
+          google_ads_client_secret: googleAdsClientSecret,
+          google_ads_refresh_token: googleAdsRefreshToken,
+          google_ads_mcc_customer_id: googleAdsMccId,
+          ga4_credentials_json_path: ga4JsonInput,
           agency_name: agencyName,
         }),
         signal: AbortSignal.timeout(8000),
@@ -251,6 +269,12 @@ export function ConnectionsModal({
       setFalApiKey('')
       setUnsplashKey('')
       setPlacesApiKey('')
+      setGoogleAdsDevToken('')
+      setGoogleAdsClientId('')
+      setGoogleAdsClientSecret('')
+      setGoogleAdsRefreshToken('')
+      setGoogleAdsMccId('')
+      setGa4JsonInput('')
       setSupabaseServiceKey('')
       setSupabaseAnonKey('')
     } catch {
@@ -744,6 +768,78 @@ export function ConnectionsModal({
                       className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-zinc-100"
                     />
                   </div>
+                </div>
+              </div>
+
+              {/* Bloco 4: Google Ads API & GA4 Data API */}
+              <div className="rounded-lg border border-zinc-800/80 bg-zinc-950/60 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                    4. Google Ads API &amp; GA4 Data API (Puxar Métricas Automático)
+                  </p>
+                  <div className="flex items-center gap-2 text-[10px]">
+                    <span className={googleAdsReady ? 'text-emerald-400' : 'text-zinc-500'}>
+                      Google Ads {googleAdsReady ? '✓ Ativo' : '○ Pendente'}
+                    </span>
+                    <span className={ga4Ready ? 'text-emerald-400' : 'text-zinc-500'}>
+                      GA4 {ga4Ready ? '✓ Ativo' : '○ Pendente'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <input
+                    type="password"
+                    value={googleAdsDevToken}
+                    onChange={(e) => setGoogleAdsDevToken(e.target.value)}
+                    placeholder={googleAdsReady ? 'Dev Token ••••' : 'Developer Token (MCC)'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={googleAdsMccId}
+                    onChange={(e) => setGoogleAdsMccId(e.target.value)}
+                    placeholder="MCC Customer ID (ex: 123-456-7890)"
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={googleAdsClientId}
+                    onChange={(e) => setGoogleAdsClientId(e.target.value)}
+                    placeholder={googleAdsReady ? 'Client ID ••••' : 'OAuth Client ID'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                  <input
+                    type="password"
+                    value={googleAdsClientSecret}
+                    onChange={(e) => setGoogleAdsClientSecret(e.target.value)}
+                    placeholder={googleAdsReady ? 'Client Secret ••••' : 'OAuth Client Secret'}
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                  <input
+                    type="password"
+                    value={googleAdsRefreshToken}
+                    onChange={(e) => setGoogleAdsRefreshToken(e.target.value)}
+                    placeholder={googleAdsReady ? 'Refresh Token ••••' : 'OAuth Refresh Token'}
+                    className="sm:col-span-2 w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] text-zinc-400">
+                    GA4 Service Account (cole o conteúdo completo do arquivo <code className="text-zinc-300">.json</code> ou o caminho dele no PC)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={ga4JsonInput}
+                    onChange={(e) => setGa4JsonInput(e.target.value)}
+                    placeholder={
+                      ga4Ready
+                        ? 'Service Account GA4 já salva ✓ (cole outro JSON apenas se quiser substituir)'
+                        : '{"type": "service_account", "project_id": "...", "private_key": "..."} ou C:\\caminho\\ga4.json'
+                    }
+                    className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-[11px] text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
+                  />
                 </div>
               </div>
 

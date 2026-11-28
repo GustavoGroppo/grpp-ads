@@ -1,5 +1,10 @@
-import { getSupabase } from '../lib/supabase'
-import type { MetricSnapshot, MetricSnapshotInput, MetricSource } from '../types/agency'
+import { API_BASE_URL, getSupabase } from '../lib/supabase'
+import type {
+  MetricSnapshot,
+  MetricSnapshotInput,
+  MetricSource,
+  MetricsSyncResult,
+} from '../types/agency'
 
 const STORAGE_KEY = 'agency_os_metrics_v2'
 
@@ -146,5 +151,129 @@ export const metricsService = {
     }
 
     return createdList
+  },
+
+  async syncFromApis(params: {
+    client_id: string
+    google_ads_id: string
+    ga4_property_id: string
+    months?: number
+  }): Promise<MetricsSyncResult> {
+    const resp = await fetch(`${API_BASE_URL}/api/metrics/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: params.client_id,
+        google_ads_id: params.google_ads_id,
+        ga4_property_id: params.ga4_property_id,
+        months: params.months ?? 6,
+      }),
+      signal: AbortSignal.timeout(30000),
+    })
+
+    if (!resp.ok) {
+      throw new Error(`Erro HTTP ${resp.status} ao sincronizar Google Ads / GA4.`)
+    }
+
+    const data = (await resp.json()) as {
+      ok: boolean
+      google_ads_synced: boolean
+      ga4_synced: boolean
+      snapshots: Array<{
+        period_start: string
+        period_end: string
+        period_label: string
+        source: MetricSource
+        spend: number
+        impressions: number
+        clicks: number
+        conversions: number
+        cpc: number
+        roas: number
+        sessions: number
+      }>
+      warnings?: string[]
+      error?: string
+    }
+
+    if (!data.ok) {
+      return {
+        ok: false,
+        google_ads_synced: data.google_ads_synced,
+        ga4_synced: data.ga4_synced,
+        imported_count: 0,
+        warnings: data.warnings ?? [],
+        error: data.error || 'Falha ao sincronizar métricas.',
+      }
+    }
+
+    const existing = await this.listByClient(params.client_id)
+    const supabase = getSupabase()
+    let importedCount = 0
+
+    for (const row of data.snapshots) {
+      const match = existing.find(
+        (item) => item.period_start === row.period_start && item.source === row.source,
+      )
+      if (match && supabase) {
+        await supabase
+          .from('metrics_snapshots')
+          .update({
+            spend: row.spend,
+            impressions: row.impressions,
+            clicks: row.clicks,
+            conversions: row.conversions,
+            cpc: row.cpc,
+            roas: row.roas,
+            sessions: row.sessions,
+          })
+          .eq('id', match.id)
+        importedCount += 1
+      } else if (match) {
+        const all = readLocalMetrics()
+        writeLocalMetrics(
+          all.map((item) =>
+            item.id === match.id
+              ? {
+                  ...item,
+                  spend: row.spend,
+                  impressions: row.impressions,
+                  clicks: row.clicks,
+                  conversions: row.conversions,
+                  cpc: row.cpc,
+                  roas: row.roas,
+                  sessions: row.sessions,
+                }
+              : item,
+          ),
+        )
+        importedCount += 1
+      } else {
+        await this.create({
+          client_id: params.client_id,
+          period_start: row.period_start,
+          period_end: row.period_end,
+          period_label: row.period_label,
+          source: row.source,
+          spend: row.spend,
+          impressions: row.impressions,
+          clicks: row.clicks,
+          conversions: row.conversions,
+          cpc: row.cpc,
+          roas: row.roas,
+          sessions: row.sessions,
+        })
+        importedCount += 1
+      }
+    }
+
+    return {
+      ok: true,
+      google_ads_synced: data.google_ads_synced,
+      ga4_synced: data.ga4_synced,
+      imported_count: importedCount,
+      warnings: data.warnings ?? [],
+      error: '',
+    }
   },
 }

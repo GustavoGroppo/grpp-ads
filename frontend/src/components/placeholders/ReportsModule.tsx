@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowUpRight,
   BookOpen,
-  Calendar,
   CheckCircle2,
   Download,
   FileText,
@@ -41,22 +40,12 @@ import type {
   MetricSnapshot,
   ReportProfile,
 } from '../../types/agency'
+import { formatBrFull, localIsoDaysAgo, toLocalIsoDate } from '../../lib/dateUtils'
 import { SiteMonitorTab } from '../operations/SiteMonitorTab'
+import { DateRangePicker } from '../ui/DateRangePicker'
 
 interface ReportsModuleProps {
   clients: Client[]
-}
-
-function isoDaysAgo(days: number): string {
-  const d = new Date()
-  d.setDate(d.getDate() - days)
-  return d.toISOString().slice(0, 10)
-}
-
-function formatBrDate(iso: string): string {
-  const parts = iso.split('-')
-  if (parts.length !== 3) return iso
-  return `${parts[2]}/${parts[1]}/${parts[0]}`
 }
 
 export function ReportsModule({ clients }: ReportsModuleProps) {
@@ -73,8 +62,8 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
   )
 
   const [periodMode, setPeriodMode] = useState<'custom_days' | 'monthly_all'>('custom_days')
-  const [startDate, setStartDate] = useState<string>(() => isoDaysAgo(29))
-  const [endDate, setEndDate] = useState<string>(() => new Date().toISOString().slice(0, 10))
+  const [startDate, setStartDate] = useState<string>(() => localIsoDaysAgo(29))
+  const [endDate, setEndDate] = useState<string>(() => toLocalIsoDate(new Date()))
   const [reportProfile, setReportProfile] = useState<ReportProfile>('auto')
   const [monthlyMetrics, setMonthlyMetrics] = useState<MetricSnapshot[]>([])
   const [dailyMap, setDailyMap] = useState<Record<string, MetricSnapshot[]>>({})
@@ -104,9 +93,16 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
     [dailyMap, effectiveClientId],
   )
 
+  const availableDailyDates = useMemo(
+    () => new Set(rawDailyMetrics.map((m) => m.period_start)),
+    [rawDailyMetrics],
+  )
+
   const periodLabel = useMemo(() => {
     if (periodMode === 'custom_days') {
-      return `${formatBrDate(startDate)} a ${formatBrDate(endDate)}`
+      return startDate === endDate
+        ? formatBrFull(startDate)
+        : `${formatBrFull(startDate)} a ${formatBrFull(endDate)}`
     }
     return 'Histórico Mensal Completo'
   }, [periodMode, startDate, endDate])
@@ -239,17 +235,32 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
     return { spend, impressions, clicks, conversions, sessions, cpc, ctr, cpl, convRate, roas, organicRate }
   }, [filteredSeries])
 
-  const applyPresetRange = (days: number) => {
-    setPeriodMode('custom_days')
-    setEndDate(new Date().toISOString().slice(0, 10))
-    setStartDate(isoDaysAgo(days - 1))
-  }
-
-  const handleSyncAndGenerate = async (forceSyncFirst: boolean) => {
+  const handleSyncAndGenerate = async (
+    forceSyncFirst: boolean,
+    overrideRange?: { startDate: string; endDate: string },
+  ) => {
     if (!selectedClient) return
+    const activeMode = overrideRange ? 'custom_days' : periodMode
+    const activeStart = overrideRange?.startDate ?? startDate
+    const activeEnd = overrideRange?.endDate ?? endDate
+    const activeLabel =
+      activeMode === 'custom_days'
+        ? activeStart === activeEnd
+          ? formatBrFull(activeStart)
+          : `${formatBrFull(activeStart)} a ${formatBrFull(activeEnd)}`
+        : 'Histórico Mensal Completo'
+
     setReportStatusNote('')
     let latestInsights = activeInsights
     let seriesForReport = filteredSeries
+    if (overrideRange) {
+      const dailyOverride = rawDailyMetrics.filter(
+        (m) => m.period_start >= activeStart && m.period_start <= activeEnd,
+      )
+      if (dailyOverride.length > 0) {
+        seriesForReport = dailyOverride
+      }
+    }
 
     if (forceSyncFirst && (selectedClient.google_ads_id.trim() || selectedClient.ga4_property_id.trim())) {
       setSyncingReportData(true)
@@ -259,8 +270,8 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
           google_ads_id: selectedClient.google_ads_id ?? '',
           ga4_property_id: selectedClient.ga4_property_id ?? '',
           months: 6,
-          start_date: periodMode === 'custom_days' ? startDate : '',
-          end_date: periodMode === 'custom_days' ? endDate : '',
+          start_date: activeMode === 'custom_days' ? activeStart : '',
+          end_date: activeMode === 'custom_days' ? activeEnd : '',
         })
         if (res.ok) {
           if (res.ads_insights) {
@@ -275,9 +286,9 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
               ...prev,
               [selectedClient.id]: res.daily_snapshots!,
             }))
-            if (periodMode === 'custom_days') {
+            if (activeMode === 'custom_days') {
               const inRange = res.daily_snapshots.filter(
-                (m) => m.period_start >= startDate && m.period_start <= endDate,
+                (m) => m.period_start >= activeStart && m.period_start <= activeEnd,
               )
               if (inRange.length > 0) {
                 seriesForReport = inRange
@@ -288,7 +299,7 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
             setMonthlyMetrics(res.snapshots)
           }
           setReportStatusNote(
-            `Dados reais sincronizados (${periodLabel}) com idade, gênero, palavras-chave e GA4.`,
+            `Dados reais sincronizados (${activeLabel}) com idade, gênero, palavras-chave e GA4.`,
           )
         } else if (res.error) {
           setReportStatusNote(res.error)
@@ -302,12 +313,12 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
     try {
       const report = await reportsService.generateReport(
         selectedClient,
-        periodLabel,
+        activeLabel,
         seriesForReport,
         reportProfile,
         {
-          startDate: periodMode === 'custom_days' ? startDate : '',
-          endDate: periodMode === 'custom_days' ? endDate : '',
+          startDate: activeMode === 'custom_days' ? activeStart : '',
+          endDate: activeMode === 'custom_days' ? activeEnd : '',
           adsInsights: latestInsights,
         },
       )
@@ -457,70 +468,58 @@ export function ReportsModule({ clients }: ReportsModuleProps) {
           {/* Custom Date Selector + Profile Switcher */}
           <div className="flex flex-col gap-3 rounded-xl border border-zinc-800/90 bg-[#111114] p-4">
             <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
-              <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                <DateRangePicker
+                  startDate={startDate}
+                  endDate={endDate}
+                  allTime={periodMode === 'monthly_all'}
+                  allowAllTime
+                  allTimeLabel="Histórico Mensal Completo"
+                  availableDates={availableDailyDates}
+                  align="left"
+                  syncing={syncingReportData || generating}
+                  syncLabel="Aplicar & Gerar Relatório"
+                  onSyncRequested={(range) => {
+                    setPeriodMode('custom_days')
+                    setStartDate(range.startDate)
+                    setEndDate(range.endDate)
+                    void handleSyncAndGenerate(true, range)
+                  }}
+                  onChange={(next) => {
+                    if (next.allTime) {
+                      setPeriodMode('monthly_all')
+                    } else {
+                      setPeriodMode('custom_days')
+                      setStartDate(next.startDate)
+                      setEndDate(next.endDate)
+                    }
+                  }}
+                />
+
                 <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-[11px]">
                   <button
                     type="button"
                     onClick={() => setPeriodMode('custom_days')}
-                    className={`rounded-md px-2.5 py-1.5 font-medium ${
+                    className={`rounded-md px-2.5 py-1 font-medium ${
                       periodMode === 'custom_days'
                         ? 'bg-blue-600 text-white'
                         : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    Definir Dias Exatos
+                    Por Dias
                   </button>
                   <button
                     type="button"
                     onClick={() => setPeriodMode('monthly_all')}
-                    className={`rounded-md px-2.5 py-1.5 font-medium ${
+                    className={`rounded-md px-2.5 py-1 font-medium ${
                       periodMode === 'monthly_all'
                         ? 'bg-blue-600 text-white'
                         : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    Histórico Mensal Completo
+                    Histórico Mensal
                   </button>
                 </div>
-
-                {periodMode === 'custom_days' && (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1 text-zinc-400">
-                      <Calendar className="h-3.5 w-3.5 text-blue-400" />
-                      De:
-                    </span>
-                    <input
-                      type="date"
-                      value={startDate}
-                      onChange={(e) => setStartDate(e.target.value)}
-                      className="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-100"
-                    />
-                    <span className="text-zinc-500">Até:</span>
-                    <input
-                      type="date"
-                      value={endDate}
-                      onChange={(e) => setEndDate(e.target.value)}
-                      className="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-100"
-                    />
-                    <div className="flex items-center gap-1">
-                      {[
-                        [7, '7d'],
-                        [15, '15d'],
-                        [30, '30d'],
-                        [60, '60d'],
-                      ].map(([d, lbl]) => (
-                        <button
-                          key={lbl}
-                          type="button"
-                          onClick={() => applyPresetRange(Number(d))}
-                          className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 font-mono text-[10px] text-zinc-300 hover:bg-zinc-800"
-                        >
-                          {lbl}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div className="flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900/90 p-1">

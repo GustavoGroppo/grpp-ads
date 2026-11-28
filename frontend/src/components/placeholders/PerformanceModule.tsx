@@ -1,9 +1,7 @@
 import {
   AlertTriangle,
-  Calendar,
   Check,
   Copy,
-  Filter,
   Globe,
   Key,
   Layers,
@@ -38,15 +36,11 @@ import type {
   MetricSnapshot,
   MetricSource,
 } from '../../types/agency'
+import { localIsoDaysAgo, toLocalIsoDate } from '../../lib/dateUtils'
+import { DateRangePicker } from '../ui/DateRangePicker'
 
 interface PerformanceModuleProps {
   clients: Client[]
-}
-
-function isoDaysAgo(days: number): string {
-  const d = new Date()
-  d.setDate(d.getDate() - days)
-  return d.toISOString().slice(0, 10)
 }
 
 export function PerformanceModule({ clients }: PerformanceModuleProps) {
@@ -63,13 +57,13 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
   const [sourceFilter, setSourceFilter] = useState<'all' | 'google_ads' | 'ga4'>('all')
   const [granularity, setGranularity] = useState<'monthly' | 'daily'>('monthly')
   const [filterByDates, setFilterByDates] = useState(false)
-  const [startDate, setStartDate] = useState<string>(() => isoDaysAgo(29))
-  const [endDate, setEndDate] = useState<string>(() => new Date().toISOString().slice(0, 10))
+  const [startDate, setStartDate] = useState<string>(() => localIsoDaysAgo(29))
+  const [endDate, setEndDate] = useState<string>(() => toLocalIsoDate(new Date()))
   const [snapshots, setSnapshots] = useState<MetricSnapshot[]>([])
   const [dailyMap, setDailyMap] = useState<Record<string, MetricSnapshot[]>>({})
   const [showAddForm, setShowAddForm] = useState(false)
   const [periodStart, setPeriodStart] = useState(
-    () => `${new Date().toISOString().slice(0, 7)}-01`,
+    () => `${toLocalIsoDate(new Date()).slice(0, 7)}-01`,
   )
   const [source, setSource] = useState<MetricSource>('google_ads')
   const [spend, setSpend] = useState(0)
@@ -103,6 +97,11 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       dailyMap[effectiveClientId] ??
       (effectiveClientId ? metricsService.getCachedDailyMetrics(effectiveClientId) : []),
     [dailyMap, effectiveClientId],
+  )
+
+  const availableDailyDates = useMemo(
+    () => new Set(rawDailySnapshots.map((d) => d.period_start)),
+    [rawDailySnapshots],
   )
 
   useEffect(() => {
@@ -320,8 +319,14 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
     }
   }
 
-  const handleSyncApis = async (useCustomDates = false) => {
+  const handleSyncApis = async (
+    useCustomDates = false,
+    overrideRange?: { startDate: string; endDate: string },
+  ) => {
     if (!selectedClient) return
+    const syncStart = overrideRange?.startDate ?? startDate
+    const syncEnd = overrideRange?.endDate ?? endDate
+    const applyDates = Boolean(overrideRange) || useCustomDates || filterByDates
     setSyncingApis(true)
     setSyncError('')
     setFeedback('')
@@ -331,8 +336,8 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
         google_ads_id: selectedClient.google_ads_id ?? '',
         ga4_property_id: selectedClient.ga4_property_id ?? '',
         months: 6,
-        start_date: useCustomDates || filterByDates ? startDate : '',
-        end_date: useCustomDates || filterByDates ? endDate : '',
+        start_date: applyDates ? syncStart : '',
+        end_date: applyDates ? syncEnd : '',
       })
       if (!res.ok) {
         setSyncError(res.error || 'Não foi possível sincronizar.')
@@ -382,17 +387,6 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       )
     } finally {
       setSyncingApis(false)
-    }
-  }
-
-  const applyQuickPresetDays = (days: number) => {
-    const end = new Date().toISOString().slice(0, 10)
-    const start = isoDaysAgo(days - 1)
-    setStartDate(start)
-    setEndDate(end)
-    setFilterByDates(true)
-    if (days <= 90) {
-      setGranularity('daily')
     }
   }
 
@@ -552,85 +546,74 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
           </div>
         </div>
 
-        {/* Date Picker Range + Quick Presets */}
+        {/* Visual Interactive Date Range Picker */}
         <div className="flex flex-wrap items-center gap-2 text-[11px]">
-          <span className="inline-flex items-center gap-1 text-zinc-400">
-            <Calendar className="h-3.5 w-3.5 text-blue-400" />
-            Período:
-          </span>
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => {
-              setStartDate(e.target.value)
+          <DateRangePicker
+            startDate={startDate}
+            endDate={endDate}
+            allTime={!filterByDates}
+            allowAllTime
+            allTimeLabel={granularity === 'daily' ? 'Todos os dias em cache' : 'Todos os meses'}
+            availableDates={availableDailyDates}
+            align="right"
+            syncing={syncingApis}
+            syncLabel="Aplicar & Buscar API"
+            onSyncRequested={(range) => {
+              setStartDate(range.startDate)
+              setEndDate(range.endDate)
               setFilterByDates(true)
+              const sMs = new Date(`${range.startDate}T12:00:00`).getTime()
+              const eMs = new Date(`${range.endDate}T12:00:00`).getTime()
+              if (Math.round((eMs - sMs) / 86_400_000) <= 90) {
+                setGranularity('daily')
+              }
+              void handleSyncApis(true, range)
             }}
-            className="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-200"
-          />
-          <span className="text-zinc-500">até</span>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => {
-              setEndDate(e.target.value)
-              setFilterByDates(true)
+            onChange={(next) => {
+              setStartDate(next.startDate)
+              setEndDate(next.endDate)
+              setFilterByDates(!next.allTime)
+              if (!next.allTime) {
+                const sMs = new Date(`${next.startDate}T12:00:00`).getTime()
+                const eMs = new Date(`${next.endDate}T12:00:00`).getTime()
+                if (Math.round((eMs - sMs) / 86_400_000) <= 90) {
+                  setGranularity('daily')
+                }
+              }
             }}
-            className="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-200"
           />
 
-          <div className="flex items-center gap-1">
-            {[
-              [7, '7d'],
-              [14, '14d'],
-              [30, '30d'],
-              [90, '90d'],
-            ].map(([days, label]) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => applyQuickPresetDays(Number(days))}
-                className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 font-mono text-[10px] text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800"
-              >
-                {label}
-              </button>
-            ))}
-            {filterByDates && (
-              <button
-                type="button"
-                onClick={() => setFilterByDates(false)}
-                className="inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300"
-              >
-                <Filter className="h-2.5 w-2.5" />
-                Limpar Filtro
-              </button>
-            )}
+          <button
+            type="button"
+            onClick={() => void handleSyncApis(filterByDates)}
+            disabled={syncingApis}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-blue-500/35 bg-blue-600/15 px-3 py-1.5 font-medium text-blue-200 hover:bg-blue-600/25 disabled:opacity-40"
+            title="Buscar dados exatos deste período na API Google Ads + GA4"
+          >
+            <RefreshCw className={`h-3 w-3 ${syncingApis ? 'animate-spin' : ''}`} />
+            Buscar Período na API
+          </button>
+        </div>
+      </div>
+
+      {granularity === 'daily' &&
+        (rawDailySnapshots.length === 0 || (filterByDates && filteredSnapshots.length === 0)) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-xs text-blue-200">
+            <span>
+              {rawDailySnapshots.length === 0
+                ? 'Ainda não há histórico diário em cache para este cliente. Clique ao lado para buscar os dados dia a dia direto do Google Ads & GA4.'
+                : 'Ainda não há registros diários em cache dentro das datas escolhidas. Clique ao lado para buscar exatamente esses dias na API.'}
+            </span>
             <button
               type="button"
               onClick={() => void handleSyncApis(true)}
               disabled={syncingApis}
-              className="rounded bg-blue-600/20 border border-blue-500/35 px-2.5 py-1 font-medium text-blue-300 hover:bg-blue-600/30 disabled:opacity-40"
+              className="rounded-md bg-blue-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-blue-500"
             >
-              Buscar Dias na API
+              Carregar Dados Dia a Dia Agora
             </button>
           </div>
-        </div>
-      </div>
-
-      {granularity === 'daily' && rawDailySnapshots.length === 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-xs text-blue-200">
-          <span>
-            Ainda não há histórico diário em cache para este cliente. Clique ao lado para buscar os últimos dias direto do Google Ads &amp; GA4.
-          </span>
-          <button
-            type="button"
-            onClick={() => void handleSyncApis(true)}
-            disabled={syncingApis}
-            className="rounded-md bg-blue-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-blue-500"
-          >
-            Carregar Dados Dia a Dia Agora
-          </button>
-        </div>
-      )}
+        )}
 
       {feedback && (
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
@@ -661,13 +644,50 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
             <div>
-              <label className="mb-1 block text-[11px] text-zinc-400">Período</label>
-              <input
-                type="date"
-                value={periodStart}
-                onChange={(e) => setPeriodStart(e.target.value)}
-                className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 py-1.5 font-mono text-xs text-zinc-100"
-              />
+              <label className="mb-1 block text-[11px] text-zinc-400">Mês / Ano</label>
+              <div className="grid grid-cols-[1fr_76px] gap-1.5">
+                <select
+                  value={periodStart.slice(5, 7) || '01'}
+                  onChange={(e) => {
+                    const y = periodStart.slice(0, 4) || '2026'
+                    setPeriodStart(`${y}-${e.target.value}-01`)
+                  }}
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-100"
+                >
+                  {[
+                    ['01', 'Jan'],
+                    ['02', 'Fev'],
+                    ['03', 'Mar'],
+                    ['04', 'Abr'],
+                    ['05', 'Mai'],
+                    ['06', 'Jun'],
+                    ['07', 'Jul'],
+                    ['08', 'Ago'],
+                    ['09', 'Set'],
+                    ['10', 'Out'],
+                    ['11', 'Nov'],
+                    ['12', 'Dez'],
+                  ].map(([mVal, mLbl]) => (
+                    <option key={mVal} value={mVal}>
+                      {mLbl}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={periodStart.slice(0, 4) || '2026'}
+                  onChange={(e) => {
+                    const m = periodStart.slice(5, 7) || '01'
+                    setPeriodStart(`${e.target.value}-${m}-01`)
+                  }}
+                  className="w-full rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1.5 font-mono text-xs text-zinc-100"
+                >
+                  {['2024', '2025', '2026', '2027'].map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             <div>
               <label className="mb-1 block text-[11px] text-zinc-400">Fonte</label>

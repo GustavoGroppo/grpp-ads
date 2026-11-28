@@ -140,13 +140,45 @@ def _get_google_ads_access_token_sync() -> str:
     return str(creds.token)
 
 
+def _resolve_ipv4_via_doh(hostname: str) -> str:
+    for doh_url in (
+        "https://1.1.1.1/dns-query",
+        "https://8.8.8.8/resolve",
+    ):
+        try:
+            r = requests.get(
+                doh_url,
+                params={"name": hostname, "type": "A"},
+                headers={"Accept": "application/dns-json"},
+                timeout=5.0,
+            )
+            if r.status_code == 200:
+                for ans in r.json().get("Answer") or []:
+                    if ans.get("type") == 1 and ans.get("data"):
+                        return str(ans["data"])
+        except Exception:
+            continue
+    return ""
+
+
+class _SimpleResponse:
+    def __init__(self, status_code: int, text: str) -> None:
+        self.status_code = status_code
+        self.text = text
+
+    def json(self) -> Any:
+        return json.loads(self.text)
+
+
 def _post_with_retry(
     url: str,
     headers: dict[str, str],
     payload: dict[str, Any],
     timeout: float,
-) -> requests.Response:
+) -> Any:
     import time
+    from urllib.parse import urlparse
+    import urllib3
 
     last_exc: Exception | None = None
     for attempt in range(3):
@@ -154,6 +186,37 @@ def _post_with_retry(
             return requests.post(url, headers=headers, json=payload, timeout=timeout)
         except requests.exceptions.RequestException as exc:
             last_exc = exc
+            err_str = str(exc)
+            if "getaddrinfo failed" in err_str or "NameResolutionError" in err_str:
+                parsed = urlparse(url)
+                host = parsed.hostname or ""
+                ip = _resolve_ipv4_via_doh(host) if host else ""
+                if ip:
+                    path = parsed.path or "/"
+                    if parsed.query:
+                        path = f"{path}?{parsed.query}"
+                    pool = urllib3.HTTPSConnectionPool(
+                        ip,
+                        port=parsed.port or 443,
+                        server_hostname=host,
+                        assert_hostname=host,
+                        timeout=timeout,
+                    )
+                    try:
+                        req_headers = {
+                            **headers,
+                            "Host": host,
+                            "Content-Type": "application/json",
+                        }
+                        r = pool.request(
+                            "POST",
+                            path,
+                            body=json.dumps(payload).encode("utf-8"),
+                            headers=req_headers,
+                        )
+                        return _SimpleResponse(r.status, r.data.decode("utf-8", errors="replace"))
+                    finally:
+                        pool.close()
             if attempt < 2:
                 time.sleep(0.8)
     raise last_exc or RuntimeError("Falha de conexão com a API do Google.")

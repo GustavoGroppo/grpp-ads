@@ -134,12 +134,18 @@ async function createWindow() {
 
   await mainWindow.loadFile(path.join(__dirname, 'splash.html'))
 
+  try {
+    await mainWindow.webContents.session.clearCache()
+  } catch {
+    // Ignore cache clear failure
+  }
+
   const alreadyUp = await checkHealth()
   if (!alreadyUp) {
     startBackend()
   }
 
-  const backendReady = alreadyUp || (await waitForBackend(9000))
+  const backendReady = alreadyUp || (await waitForBackend(16000))
   if (backendReady) {
     await mainWindow.loadURL(BACKEND_URL)
   } else {

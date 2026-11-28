@@ -44,7 +44,7 @@ export const metricsService = {
         .eq('client_id', clientId)
         .order('period_start', { ascending: true })
       if (error) throw new Error(error.message)
-      return (data ?? []).map((row: Record<string, unknown>) => ({
+      const remoteRows = (data ?? []).map((row: Record<string, unknown>) => ({
         id: String(row.id),
         client_id: String(row.client_id),
         period_start: String(row.period_start),
@@ -60,6 +60,7 @@ export const metricsService = {
         sessions: Number(row.sessions ?? 0),
         created_at: String(row.created_at ?? new Date().toISOString()),
       }))
+      if (remoteRows.length > 0) return remoteRows
     }
 
     const all = readLocalMetrics()
@@ -168,7 +169,7 @@ export const metricsService = {
         ga4_property_id: params.ga4_property_id,
         months: params.months ?? 6,
       }),
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(65000),
     })
 
     if (!resp.ok) {

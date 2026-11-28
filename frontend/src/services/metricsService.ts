@@ -216,7 +216,7 @@ export const metricsService = {
         (item) => item.period_start === row.period_start && item.source === row.source,
       )
       if (match && supabase) {
-        await supabase
+        const { error } = await supabase
           .from('metrics_snapshots')
           .update({
             spend: row.spend,
@@ -228,6 +228,7 @@ export const metricsService = {
             sessions: row.sessions,
           })
           .eq('id', match.id)
+        if (error) throw new Error(error.message)
         importedCount += 1
       } else if (match) {
         const all = readLocalMetrics()

@@ -7,6 +7,7 @@ import { defineConfig } from 'vite'
 const hasLocalEnv = fs.existsSync(path.resolve(import.meta.dirname, '.env'))
 
 export default defineConfig({
+  base: './',
   envDir: hasLocalEnv ? '.' : '..',
   plugins: [react(), tailwindcss()],
   server: {

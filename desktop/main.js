@@ -30,7 +30,7 @@ function resolveFrontendDistIndex() {
 function resolvePythonExecutable(backendDir) {
   const candidates =
     process.platform === 'win32'
-      ? [path.join(backendDir, '.venv', 'Scripts', 'python.exe'), 'python']
+      ? [path.join(backendDir, '.venv', 'Scripts', 'python.exe'), 'python', 'py']
       : [path.join(backendDir, '.venv', 'bin', 'python'), 'python3', 'python']
 
   for (const candidate of candidates) {

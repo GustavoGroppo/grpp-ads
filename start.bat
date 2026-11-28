@@ -12,12 +12,18 @@ if not exist "node_modules" call npm install
 call npm run build
 cd ..
 
-if not exist "backend\.venv" (
+if not exist "backend\.venv\Scripts\uvicorn.exe" (
   echo [2/4] Preparando motor Python...
   cd backend
-  python -m venv .venv
-  call .venv\Scripts\activate.bat
-  pip install -r requirements.txt
+  if not exist ".venv" (
+    python -m venv .venv 2>nul || py -3 -m venv .venv
+  )
+  if exist ".venv\Scripts\activate.bat" (
+    call .venv\Scripts\activate.bat
+    pip install -r requirements.txt
+  ) else (
+    echo AVISO: Python nao encontrado no PATH. Instale Python 3.11+ marcando "Add to PATH".
+  )
   cd ..
 )
 

@@ -792,7 +792,7 @@ export function ConnectionsModal({
                     type="password"
                     value={googleAdsDevToken}
                     onChange={(e) => setGoogleAdsDevToken(e.target.value)}
-                    placeholder={googleAdsReady ? 'Dev Token ••••' : 'Developer Token (MCC)'}
+                    placeholder={googleAdsReady ? 'Dev Token ••••' : 'Developer Token (Opcional)'}
                     className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:border-blue-500 focus:outline-none"
                   />
                   <input

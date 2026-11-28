@@ -91,8 +91,7 @@ def _resolve_ga4_credentials_info() -> dict[str, Any] | None:
 
 def is_google_ads_configured() -> bool:
     return bool(
-        settings.google_ads_developer_token.strip()
-        and settings.google_ads_client_id.strip()
+        settings.google_ads_client_id.strip()
         and settings.google_ads_client_secret.strip()
         and settings.google_ads_refresh_token.strip()
     )
@@ -207,9 +206,11 @@ async def fetch_google_ads_monthly_metrics(
 
     headers = {
         "Authorization": f"Bearer {token}",
-        "developer-token": settings.google_ads_developer_token.strip(),
         "Content-Type": "application/json",
     }
+    dev_tok = (settings.google_ads_developer_token or "").strip()
+    if dev_tok:
+        headers["developer-token"] = dev_tok
     mcc = "".join(ch for ch in (settings.google_ads_mcc_customer_id or "") if ch.isdigit())
     if mcc:
         headers["login-customer-id"] = mcc

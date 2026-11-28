@@ -86,8 +86,7 @@ async def health_check() -> dict:
             "pexels_configured": bool(settings.pexels_api_key),
             "unsplash_configured": bool(settings.unsplash_access_key),
             "google_ads_configured": bool(
-                settings.google_ads_developer_token
-                and settings.google_ads_client_id
+                settings.google_ads_client_id
                 and settings.google_ads_client_secret
                 and settings.google_ads_refresh_token
             ),
@@ -123,8 +122,7 @@ async def get_public_config() -> dict:
             "pexels_configured": bool(settings.pexels_api_key),
             "unsplash_configured": bool(settings.unsplash_access_key),
             "google_ads_configured": bool(
-                settings.google_ads_developer_token
-                and settings.google_ads_client_id
+                settings.google_ads_client_id
                 and settings.google_ads_client_secret
                 and settings.google_ads_refresh_token
             ),
@@ -266,7 +264,7 @@ async def save_root_env(payload: EnvSaveRequest) -> dict:
                 "pixabay_configured": bool(pixabay_key),
                 "pexels_configured": bool(pexels_key),
                 "unsplash_configured": bool(unsplash_key),
-                "google_ads_configured": bool(gads_dev and gads_cid and gads_csec and gads_rtok),
+                "google_ads_configured": bool(gads_cid and gads_csec and gads_rtok),
                 "ga4_configured": bool(ga4_path),
             },
         }

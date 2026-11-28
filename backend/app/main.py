@@ -139,6 +139,73 @@ async def get_schema_sql() -> dict:
     return {"sql": schema_path.read_text(encoding="utf-8")}
 
 
+@app.get("/api/system/export-sync-payload")
+async def export_sync_payload() -> dict:
+    """Exporta chaves configuradas e conteúdo da Service Account GA4 para sincronização em nuvem no Supabase."""
+    existing = dotenv_values(ROOT_ENV) if ROOT_ENV.exists() else {}
+
+    def read_val(attr: str, *env_keys: str) -> str:
+        current = _clean_env_val(str(getattr(settings, attr, "") or ""))
+        if current:
+            return current
+        for key in env_keys:
+            val = _clean_env_val(str(existing.get(key) or ""))
+            if val:
+                return val
+        return ""
+
+    raw_payload = {
+        "supabase_url": read_val("supabase_url", "VITE_SUPABASE_URL", "SUPABASE_URL"),
+        "supabase_anon_key": _clean_env_val(str(existing.get("VITE_SUPABASE_ANON_KEY") or "")),
+        "supabase_service_role_key": read_val("supabase_service_role_key", "SUPABASE_SERVICE_ROLE_KEY"),
+        "gemini_api_key": read_val("gemini_api_key", "GEMINI_API_KEY"),
+        "openai_api_key": read_val("openai_api_key", "OPENAI_API_KEY"),
+        "fal_api_key": read_val("fal_api_key", "FAL_API_KEY", "FAL_KEY"),
+        "cloudflare_account_id": read_val("cloudflare_account_id", "CLOUDFLARE_ACCOUNT_ID"),
+        "cloudflare_api_token": read_val("cloudflare_api_token", "CLOUDFLARE_API_TOKEN"),
+        "pollinations_api_key": read_val("pollinations_api_key", "POLLINATIONS_API_KEY"),
+        "pixabay_api_key": read_val("pixabay_api_key", "PIXABAY_API_KEY"),
+        "pexels_api_key": read_val("pexels_api_key", "PEXELS_API_KEY"),
+        "unsplash_access_key": read_val("unsplash_access_key", "UNSPLASH_ACCESS_KEY"),
+        "google_places_api_key": read_val("google_places_api_key", "GOOGLE_PLACES_API_KEY"),
+        "google_ads_developer_token": read_val("google_ads_developer_token", "GOOGLE_ADS_DEVELOPER_TOKEN"),
+        "google_ads_client_id": read_val("google_ads_client_id", "GOOGLE_ADS_CLIENT_ID"),
+        "google_ads_client_secret": read_val("google_ads_client_secret", "GOOGLE_ADS_CLIENT_SECRET"),
+        "google_ads_refresh_token": read_val("google_ads_refresh_token", "GOOGLE_ADS_REFRESH_TOKEN"),
+        "google_ads_mcc_customer_id": read_val("google_ads_mcc_customer_id", "GOOGLE_ADS_MCC_CUSTOMER_ID"),
+        "agency_name": read_val("agency_name", "AGENCY_NAME"),
+    }
+
+    ga4_path_str = read_val("ga4_credentials_json_path", "GA4_CREDENTIALS_JSON_PATH")
+    if ga4_path_str:
+        candidate = Path(ga4_path_str)
+        if not candidate.is_absolute():
+            candidate = ROOT_ENV.parent / "backend" / ga4_path_str
+        if candidate.exists() and candidate.is_file():
+            try:
+                raw_payload["ga4_credentials_json_path"] = candidate.read_text(encoding="utf-8")
+            except Exception:
+                pass
+        elif (ROOT_ENV.parent / "backend" / "ga4-service-account.json").exists():
+            try:
+                raw_payload["ga4_credentials_json_path"] = (
+                    ROOT_ENV.parent / "backend" / "ga4-service-account.json"
+                ).read_text(encoding="utf-8")
+            except Exception:
+                pass
+
+    clean_payload = {
+        k: v
+        for k, v in raw_payload.items()
+        if v and "seu-projeto.supabase.co" not in v and "sua-anon-key-aqui" not in v
+    }
+    return {
+        "ok": True,
+        "keys_count": len(clean_payload),
+        "payload": clean_payload,
+    }
+
+
 @app.post("/api/system/save-env")
 async def save_root_env(payload: EnvSaveRequest) -> dict:
     try:

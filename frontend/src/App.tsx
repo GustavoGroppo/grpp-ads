@@ -5,12 +5,14 @@ import { Sidebar } from './components/layout/Sidebar'
 import { Toast, type ToastState } from './components/layout/Toast'
 import { GoogleAdsModule } from './components/operations/GoogleAdsModule'
 import { PricingProposalModule } from './components/operations/PricingProposalModule'
+import { SoloHubModule } from './components/operations/SoloHubModule'
 import { CreativeStudioModule } from './components/placeholders/CreativeStudioModule'
 import { PerformanceModule } from './components/placeholders/PerformanceModule'
 import { ReportsModule } from './components/placeholders/ReportsModule'
 import { ProspectsModule } from './components/prospects/ProspectsModule'
 import {
   getIsSupabaseConfigured,
+  pullApiKeysFromSupabase,
   syncPublicConfigFromBackend,
 } from './lib/supabase'
 import { clientsService } from './services/clientsService'
@@ -98,6 +100,9 @@ export function App() {
     async function loadData() {
       try {
         await syncPublicConfigFromBackend()
+        if (getIsSupabaseConfigured()) {
+          await pullApiKeysFromSupabase({ overwriteLocal: false })
+        }
         if (mounted) {
           setSupabaseConnected(getIsSupabaseConfigured())
         }
@@ -268,7 +273,7 @@ export function App() {
               )}
 
               {activeModule === 'propostas_precos' && (
-                <PricingProposalModule prospects={prospects} />
+                <PricingProposalModule clients={clients} prospects={prospects} />
               )}
 
               {activeModule === 'google_ads' && (
@@ -285,6 +290,14 @@ export function App() {
 
               {activeModule === 'estudio_criativo' && (
                 <CreativeStudioModule clients={clients} />
+              )}
+
+              {activeModule === 'central_solo' && (
+                <SoloHubModule
+                  clients={clients}
+                  prospects={prospects}
+                  onNavigateModule={setActiveModule}
+                />
               )}
             </>
           )}

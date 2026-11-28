@@ -1,12 +1,20 @@
 import {
+  AlertTriangle,
+  Calendar,
+  Check,
+  Copy,
+  Filter,
+  Globe,
   Key,
   Layers,
   Plus,
   RefreshCw,
   Search,
   Smartphone,
+  Sparkles,
   TrendingUp,
   UploadCloud,
+  Users,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react'
 import {
@@ -35,6 +43,12 @@ interface PerformanceModuleProps {
   clients: Client[]
 }
 
+function isoDaysAgo(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() - days)
+  return d.toISOString().slice(0, 10)
+}
+
 export function PerformanceModule({ clients }: PerformanceModuleProps) {
   const [selectedClientId, setSelectedClientId] = useState<string>(
     clients[0]?.id ?? '',
@@ -47,7 +61,12 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
     [clients, selectedClientId],
   )
   const [sourceFilter, setSourceFilter] = useState<'all' | 'google_ads' | 'ga4'>('all')
+  const [granularity, setGranularity] = useState<'monthly' | 'daily'>('monthly')
+  const [filterByDates, setFilterByDates] = useState(false)
+  const [startDate, setStartDate] = useState<string>(() => isoDaysAgo(29))
+  const [endDate, setEndDate] = useState<string>(() => new Date().toISOString().slice(0, 10))
   const [snapshots, setSnapshots] = useState<MetricSnapshot[]>([])
+  const [dailyMap, setDailyMap] = useState<Record<string, MetricSnapshot[]>>({})
   const [showAddForm, setShowAddForm] = useState(false)
   const [periodStart, setPeriodStart] = useState(
     () => `${new Date().toISOString().slice(0, 7)}-01`,
@@ -62,7 +81,10 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
   const [syncingApis, setSyncingApis] = useState(false)
   const [syncError, setSyncError] = useState('')
   const [insightsMap, setInsightsMap] = useState<Record<string, GoogleAdsInsights>>({})
-  const [insightTab, setInsightTab] = useState<'campaigns' | 'terms' | 'keywords' | 'devices'>('campaigns')
+  const [insightTab, setInsightTab] = useState<
+    'campaigns' | 'terms' | 'keywords' | 'age' | 'gender' | 'devices' | 'ga4'
+  >('campaigns')
+  const [copiedNegatives, setCopiedNegatives] = useState(false)
 
   const selectedClient = useMemo(
     () => clients.find((c) => c.id === effectiveClientId) ?? null,
@@ -74,6 +96,13 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       insightsMap[effectiveClientId] ??
       (effectiveClientId ? metricsService.getCachedAdsInsights(effectiveClientId) : null),
     [insightsMap, effectiveClientId],
+  )
+
+  const rawDailySnapshots = useMemo(
+    () =>
+      dailyMap[effectiveClientId] ??
+      (effectiveClientId ? metricsService.getCachedDailyMetrics(effectiveClientId) : []),
+    [dailyMap, effectiveClientId],
   )
 
   useEffect(() => {
@@ -97,21 +126,33 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
   }, [effectiveClientId])
 
   const filteredSnapshots = useMemo(() => {
-    if (sourceFilter === 'all') return snapshots
-    return snapshots.filter((s) => s.source === sourceFilter)
-  }, [snapshots, sourceFilter])
+    const base = granularity === 'daily' ? rawDailySnapshots : snapshots
+    return base.filter((s) => {
+      if (sourceFilter !== 'all' && s.source !== sourceFilter) return false
+      if (filterByDates) {
+        if (granularity === 'daily') {
+          if (startDate && s.period_start < startDate) return false
+          if (endDate && s.period_start > endDate) return false
+        } else {
+          if (startDate && s.period_start.slice(0, 7) < startDate.slice(0, 7)) return false
+          if (endDate && s.period_start.slice(0, 7) > endDate.slice(0, 7)) return false
+        }
+      }
+      return true
+    })
+  }, [granularity, rawDailySnapshots, snapshots, sourceFilter, filterByDates, startDate, endDate])
 
   const chartSeries = useMemo(() => {
     if (sourceFilter !== 'all') return filteredSnapshots
-    const byMonth = new Map<string, MetricSnapshot>()
+    const byKey = new Map<string, MetricSnapshot>()
     for (const s of filteredSnapshots) {
-      const existing = byMonth.get(s.period_start)
+      const existing = byKey.get(s.period_start)
       if (!existing) {
-        byMonth.set(s.period_start, { ...s })
+        byKey.set(s.period_start, { ...s })
       } else {
         const mergedSpend = existing.spend + s.spend
         const mergedClicks = existing.clicks + s.clicks
-        byMonth.set(s.period_start, {
+        byKey.set(s.period_start, {
           ...existing,
           spend: mergedSpend,
           impressions: existing.impressions + s.impressions,
@@ -128,7 +169,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
         })
       }
     }
-    return Array.from(byMonth.values()).sort((a, b) =>
+    return Array.from(byKey.values()).sort((a, b) =>
       a.period_start.localeCompare(b.period_start),
     )
   }, [filteredSnapshots, sourceFilter])
@@ -142,6 +183,8 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
     const avgCpc = totalClicks > 0 ? totalSpend / totalClicks : 0
     const avgCtr = totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0
     const convRate = totalClicks > 0 ? (totalConversions / totalClicks) * 100 : 0
+    const sessionConvRate = totalSessions > 0 ? (totalConversions / totalSessions) * 100 : 0
+    const connectRate = totalClicks > 0 && totalSessions > 0 ? (totalSessions / totalClicks) * 100 : 0
     const avgCpl = totalConversions > 0 ? totalSpend / totalConversions : 0
     const roasRows = chartSeries.filter((s) => s.roas > 0)
     const avgRoas =
@@ -169,12 +212,66 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       avgCpc,
       avgCtr,
       convRate,
+      sessionConvRate,
+      connectRate,
       avgCpl,
       avgRoas,
       convDeltaPct,
       cpcDeltaPct,
     }
   }, [chartSeries])
+
+  const wastedTerms = useMemo(() => {
+    if (!activeInsights?.search_terms) return []
+    return activeInsights.search_terms.filter((t) => t.spend > 0 && t.conversions === 0)
+  }, [activeInsights])
+
+  const soloDiagnostics = useMemo(() => {
+    const items: Array<{ severity: 'alta' | 'media' | 'ok'; title: string; action: string }> = []
+    if (wastedTerms.length > 0) {
+      const wastedSpend = wastedTerms.reduce((s, t) => s + t.spend, 0)
+      items.push({
+        severity: wastedSpend >= 50 ? 'alta' : 'media',
+        title: `${wastedTerms.length} termo(s) pesquisado(s) sem conversão (${formatBRLDetailed(wastedSpend)} gastos)`,
+        action: `Negativar termos como "${wastedTerms.slice(0, 3).map((t) => t.term).join('", "')}" para estancar desperdício imediatamente.`,
+      })
+    }
+    if (activeInsights?.age_groups && activeInsights.age_groups.length > 0) {
+      const withConv = activeInsights.age_groups.filter((a) => a.conversions > 0)
+      const bestAge = [...withConv].sort((a, b) => a.cpl - b.cpl)[0]
+      if (bestAge) {
+        items.push({
+          severity: 'ok',
+          title: `Faixa etária campeã: ${bestAge.label}`,
+          action: `${bestAge.conversions} conversão(ões) com CPL de ${formatBRLDetailed(bestAge.cpl)} (${bestAge.share_pct}% dos cliques). Considere lance +15% nesta faixa.`,
+        })
+      }
+    }
+    if (totals.totalClicks > 20 && totals.convRate < 3.0) {
+      items.push({
+        severity: 'alta',
+        title: `Taxa de conversão da Landing Page em ${totals.convRate.toFixed(1)}% (abaixo de 3%)`,
+        action: 'Reforce botão flutuante do WhatsApp na 1ª dobra, velocidade no celular e alinhamento entre palavra-chave e headline.',
+      })
+    } else if (totals.totalConversions > 0) {
+      items.push({
+        severity: 'ok',
+        title: `Eficiência saudável: ${totals.totalConversions} conversões (${totals.convRate.toFixed(1)}% de taxa)`,
+        action: 'Mantenha o foco nos grupos exatos com maior conversão e acompanhe diariamente no filtro Dia a Dia.',
+      })
+    }
+    if (activeInsights?.devices && activeInsights.devices.length > 0) {
+      const mobile = activeInsights.devices.find((d) => d.device === 'MOBILE')
+      if (mobile && mobile.share_pct >= 65) {
+        items.push({
+          severity: 'media',
+          title: `${mobile.share_pct}% dos cliques vêm de Celular (Mobile)`,
+          action: 'Priorize velocidade < 2s no 4G e abertura instantânea do WhatsApp no toque.',
+        })
+      }
+    }
+    return items
+  }, [activeInsights, wastedTerms, totals])
 
   const handleAddSnapshot = async (e: FormEvent) => {
     e.preventDefault()
@@ -223,7 +320,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
     }
   }
 
-  const handleSyncApis = async () => {
+  const handleSyncApis = async (useCustomDates = false) => {
     if (!selectedClient) return
     setSyncingApis(true)
     setSyncError('')
@@ -234,6 +331,8 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
         google_ads_id: selectedClient.google_ads_id ?? '',
         ga4_property_id: selectedClient.ga4_property_id ?? '',
         months: 6,
+        start_date: useCustomDates || filterByDates ? startDate : '',
+        end_date: useCustomDates || filterByDates ? endDate : '',
       })
       if (!res.ok) {
         setSyncError(res.error || 'Não foi possível sincronizar.')
@@ -244,6 +343,13 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
         setInsightsMap((prev) => ({
           ...prev,
           [selectedClient.id]: syncedInsights,
+        }))
+      }
+      if (res.daily_snapshots && res.daily_snapshots.length > 0) {
+        const dailyRows = res.daily_snapshots
+        setDailyMap((prev) => ({
+          ...prev,
+          [selectedClient.id]: dailyRows,
         }))
       }
       if (res.snapshots && res.snapshots.length > 0) {
@@ -261,12 +367,13 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       const warnSuffix = res.warnings.length ? ` (${res.warnings.join(' | ')})` : ''
       if (res.imported_count === 0 && !(res.snapshots && res.snapshots.length > 0)) {
         setSyncError(
-          `Conectado em ${origins || 'API'}, mas nenhum dado foi retornado nos últimos 6 meses. Confira o ID do Google Ads / GA4 na ficha do cliente.${warnSuffix}`,
+          `Conectado em ${origins || 'API'}, mas nenhum dado foi retornado no período. Confira os IDs na ficha do cliente.${warnSuffix}`,
         )
         return
       }
+      const dailyCount = res.daily_snapshots?.length ?? 0
       setFeedback(
-        `Sincronizado via ${origins}: ${res.imported_count || res.snapshots?.length || 0} registro(s) carregados.${warnSuffix}`,
+        `Sincronizado via ${origins}: ${res.imported_count || res.snapshots?.length || 0} mês(es) + ${dailyCount} registro(s) diário(s) + demografia/termos carregados.${warnSuffix}`,
       )
       setTimeout(() => setFeedback(''), 6000)
     } catch (err) {
@@ -278,6 +385,25 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
     }
   }
 
+  const applyQuickPresetDays = (days: number) => {
+    const end = new Date().toISOString().slice(0, 10)
+    const start = isoDaysAgo(days - 1)
+    setStartDate(start)
+    setEndDate(end)
+    setFilterByDates(true)
+    if (days <= 90) {
+      setGranularity('daily')
+    }
+  }
+
+  const handleCopyNegatives = async () => {
+    if (wastedTerms.length === 0) return
+    const text = wastedTerms.map((t) => `[${t.term}]`).join('\n')
+    await navigator.clipboard.writeText(text)
+    setCopiedNegatives(true)
+    setTimeout(() => setCopiedNegatives(false), 2000)
+  }
+
   const brandColor = selectedClient?.brand_colors.primary || '#3b82f6'
 
   if (clients.length === 0) {
@@ -285,10 +411,10 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       <div className="space-y-6">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
-            Performance & Histórico por Cliente
+            Performance &amp; Gráficos 360°
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Evolução mensal de Investimento, Cliques, Conversões, CPC, ROAS e Sessões.
+            Evolução mensal e dia a dia de Investimento, Cliques, Conversões, CPC, ROAS, Demografia e GA4.
           </p>
         </div>
         <div className="rounded-xl border border-zinc-800/90 bg-[#111114] px-6 py-12 text-center">
@@ -296,7 +422,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
             Nenhum cliente cadastrado ainda
           </p>
           <p className="mt-1 text-xs text-zinc-500">
-            Cadastre seu primeiro cliente na aba Dashboard &amp; Clientes para lançar métricas mensais ou importar CSV.
+            Cadastre seu primeiro cliente na aba Dashboard &amp; Clientes para sincronizar Google Ads e GA4.
           </p>
         </div>
       </div>
@@ -309,10 +435,10 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-zinc-50">
-            Performance & Histórico por Cliente
+            Performance &amp; Gráficos 360° (Mensal · Dia a Dia · Demografia)
           </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Evolução mensal de Investimento, Cliques, Conversões, CPC, ROAS e Sessões.
+            Acompanhamento completo de Google Ads + GA4 por mês, por dia, idade, gênero, palavras-chave e páginas do site.
           </p>
           {selectedClient && (
             <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] font-mono text-zinc-400">
@@ -326,7 +452,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <select
             value={effectiveClientId}
             onChange={(e) => setSelectedClientId(e.target.value)}
@@ -339,38 +465,15 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
             ))}
           </select>
 
-          <div className="inline-flex rounded-lg border border-zinc-800 bg-[#111114] p-0.5 text-[11px]">
-            {(
-              [
-                { id: 'all', label: 'Todos' },
-                { id: 'google_ads', label: 'Só Google Ads' },
-                { id: 'ga4', label: 'Só GA4' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setSourceFilter(opt.id)}
-                className={`rounded-md px-2.5 py-1.5 font-medium transition-colors ${
-                  sourceFilter === opt.id
-                    ? 'bg-zinc-800 text-zinc-100'
-                    : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
           <button
             type="button"
-            onClick={() => void handleSyncApis()}
+            onClick={() => void handleSyncApis(filterByDates)}
             disabled={syncingApis}
             className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50"
-            title="Puxar dados automáticos dos últimos 6 meses via Google Ads API e GA4 Data API"
+            title="Puxar dados mensais, dia a dia, idade, gênero, termos e GA4"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${syncingApis ? 'animate-spin' : ''}`} />
-            {syncingApis ? 'Sincronizando...' : 'Sincronizar Ads / GA4'}
+            {syncingApis ? 'Sincronizando...' : 'Sincronizar Tudo (Ads + GA4)'}
           </button>
 
           <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-800 bg-[#111114] px-3 py-2 text-xs font-medium text-zinc-200 hover:border-zinc-700 hover:bg-zinc-900">
@@ -394,6 +497,140 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
           </button>
         </div>
       </div>
+
+      {/* Filter & Granularity Bar */}
+      <div className="flex flex-col gap-3 rounded-xl border border-zinc-800/90 bg-[#111114] p-3.5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Granularidade: Mensal vs Dia a Dia */}
+          <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => setGranularity('monthly')}
+              className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
+                granularity === 'monthly'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Visão Mensal
+            </button>
+            <button
+              type="button"
+              onClick={() => setGranularity('daily')}
+              className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
+                granularity === 'daily'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+            >
+              Dia a Dia (Diário)
+            </button>
+          </div>
+
+          {/* Filtro Fonte */}
+          <div className="inline-flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5 text-[11px]">
+            {(
+              [
+                { id: 'all', label: 'Todos' },
+                { id: 'google_ads', label: 'Só Google Ads' },
+                { id: 'ga4', label: 'Só GA4' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSourceFilter(opt.id)}
+                className={`rounded-md px-2.5 py-1.5 font-medium transition-colors ${
+                  sourceFilter === opt.id
+                    ? 'bg-zinc-800 text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Date Picker Range + Quick Presets */}
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1 text-zinc-400">
+            <Calendar className="h-3.5 w-3.5 text-blue-400" />
+            Período:
+          </span>
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => {
+              setStartDate(e.target.value)
+              setFilterByDates(true)
+            }}
+            className="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-200"
+          />
+          <span className="text-zinc-500">até</span>
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => {
+              setEndDate(e.target.value)
+              setFilterByDates(true)
+            }}
+            className="rounded-md border border-zinc-800 bg-zinc-950 px-2 py-1 font-mono text-[11px] text-zinc-200"
+          />
+
+          <div className="flex items-center gap-1">
+            {[
+              [7, '7d'],
+              [14, '14d'],
+              [30, '30d'],
+              [90, '90d'],
+            ].map(([days, label]) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => applyQuickPresetDays(Number(days))}
+                className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 font-mono text-[10px] text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800"
+              >
+                {label}
+              </button>
+            ))}
+            {filterByDates && (
+              <button
+                type="button"
+                onClick={() => setFilterByDates(false)}
+                className="inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-300"
+              >
+                <Filter className="h-2.5 w-2.5" />
+                Limpar Filtro
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleSyncApis(true)}
+              disabled={syncingApis}
+              className="rounded bg-blue-600/20 border border-blue-500/35 px-2.5 py-1 font-medium text-blue-300 hover:bg-blue-600/30 disabled:opacity-40"
+            >
+              Buscar Dias na API
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {granularity === 'daily' && rawDailySnapshots.length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-xs text-blue-200">
+          <span>
+            Ainda não há histórico diário em cache para este cliente. Clique ao lado para buscar os últimos dias direto do Google Ads &amp; GA4.
+          </span>
+          <button
+            type="button"
+            onClick={() => void handleSyncApis(true)}
+            disabled={syncingApis}
+            className="rounded-md bg-blue-600 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-blue-500"
+          >
+            Carregar Dados Dia a Dia Agora
+          </button>
+        </div>
+      )}
 
       {feedback && (
         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-300">
@@ -570,8 +807,104 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
             {totals.totalSessions.toLocaleString('pt-BR')}
           </p>
           <p className="mt-0.5 font-mono text-[10px] text-zinc-500">
-            Tráfego mensurado GA4
+            Conv. s/ sessões: {totals.sessionConvRate.toFixed(1)}%
           </p>
+        </div>
+      </div>
+
+      {/* Funil Visual de Conversão + Diagnóstico Solo-Founder */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-5 lg:col-span-7 space-y-3.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-300">
+              Funil Visual de Aquisição ({granularity === 'daily' ? 'Dia a Dia' : 'Mensal'})
+            </h3>
+            {totals.connectRate > 0 && (
+              <span className="rounded bg-blue-500/15 px-2 py-0.5 font-mono text-[10px] text-blue-300">
+                Connect Rate: {totals.connectRate.toFixed(0)}% cliques &rarr; sessões
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[
+              {
+                label: '1. Impressões',
+                val: totals.totalImpressions.toLocaleString('pt-BR'),
+                sub: 'Alcance Ads',
+                width: '100%',
+                color: 'bg-zinc-600',
+              },
+              {
+                label: '2. Cliques',
+                val: totals.totalClicks.toLocaleString('pt-BR'),
+                sub: `CTR ${totals.avgCtr.toFixed(2)}%`,
+                width: '72%',
+                color: 'bg-blue-500',
+              },
+              {
+                label: '3. Visitas GA4',
+                val: totals.totalSessions.toLocaleString('pt-BR'),
+                sub: totals.connectRate > 0 ? `${totals.connectRate.toFixed(0)}% chegaram` : 'No site',
+                width: '54%',
+                color: 'bg-sky-400',
+              },
+              {
+                label: '4. Leads / Conv.',
+                val: totals.totalConversions.toLocaleString('pt-BR'),
+                sub: `${totals.convRate.toFixed(1)}% dos cliques`,
+                width: '36%',
+                color: 'bg-emerald-500',
+              },
+            ].map((step) => (
+              <div
+                key={step.label}
+                className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 space-y-1.5"
+              >
+                <span className="text-[10px] font-medium text-zinc-400">{step.label}</span>
+                <p className="font-mono text-base font-bold text-zinc-100">{step.val}</p>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
+                  <div className={`h-full rounded-full ${step.color}`} style={{ width: step.width }} />
+                </div>
+                <p className="font-mono text-[10px] text-zinc-500">{step.sub}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-zinc-800/90 bg-[#111114] p-5 lg:col-span-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-300">
+              <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+              Diagnóstico Solo (Ações Rápidas)
+            </span>
+            <span className="font-mono text-[10px] text-zinc-500">Auto-análise</span>
+          </div>
+          {soloDiagnostics.length === 0 ? (
+            <p className="text-xs text-zinc-500">
+              Sincronize Ads/GA4 para gerar recomendações automáticas de negativação, idade campeã e conversão da LP.
+            </p>
+          ) : (
+            <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
+              {soloDiagnostics.map((diag, i) => (
+                <div
+                  key={i}
+                  className={`rounded-lg border px-3 py-2 text-[11px] ${
+                    diag.severity === 'alta'
+                      ? 'border-amber-500/30 bg-amber-500/5 text-amber-100'
+                      : diag.severity === 'media'
+                        ? 'border-blue-500/25 bg-blue-500/5 text-blue-100'
+                        : 'border-emerald-500/25 bg-emerald-500/5 text-emerald-100'
+                  }`}
+                >
+                  <p className="font-semibold flex items-center gap-1.5">
+                    {diag.severity === 'alta' && <AlertTriangle className="h-3 w-3 text-amber-400 shrink-0" />}
+                    {diag.title}
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-zinc-300 leading-snug">{diag.action}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
@@ -582,10 +915,10 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold text-zinc-100">
-                Evolução de Investimento (R$) & Conversões
+                Evolução {granularity === 'daily' ? 'Dia a Dia' : 'Mensal'} de Investimento (R$) &amp; Conversões
               </h3>
               <p className="text-xs text-zinc-500">
-                Comparativo mensal de verba aplicada vs. leads gerados
+                Comparativo de verba aplicada vs. leads gerados ({chartSeries.length} ponto(s))
               </p>
             </div>
             <span
@@ -730,21 +1063,21 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
         </div>
       </div>
 
-      {/* Historical Monthly Table */}
+      {/* Historical Monthly / Daily Table */}
       <div className="overflow-hidden rounded-xl border border-zinc-800/90 bg-[#111114]">
         <div className="border-b border-zinc-800 px-5 py-3.5 flex items-center justify-between">
           <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-            Histórico Mensal Detalhado ({selectedClient?.name})
+            Histórico {granularity === 'daily' ? 'Dia a Dia' : 'Mensal'} Detalhado ({selectedClient?.name})
           </h3>
           <span className="font-mono text-xs text-zinc-500">
             {filteredSnapshots.length} registro(s) exibidos
           </span>
         </div>
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto max-h-96">
           <table className="w-full border-collapse text-left">
             <thead>
               <tr className="border-b border-zinc-800/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                <th className="px-5 py-3">Mês</th>
+                <th className="px-5 py-3">{granularity === 'daily' ? 'Dia' : 'Mês'}</th>
                 <th className="px-4 py-3">Canal</th>
                 <th className="px-4 py-3">Investimento</th>
                 <th className="px-4 py-3">Impressões</th>
@@ -803,16 +1136,16 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
         </div>
       </div>
 
-      {/* Raio-X Detalhado Google Ads (Últimos 30 dias) */}
-      {sourceFilter !== 'ga4' && activeInsights && (
+      {/* Raio-X Completo Google Ads + Demografia + GA4 */}
+      {activeInsights && (
         <div className="overflow-hidden rounded-xl border border-zinc-800/90 bg-[#111114]">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 px-5 py-3.5">
             <div>
               <h3 className="text-sm font-semibold text-zinc-100">
-                Raio-X Google Ads ({activeInsights.period_note || 'Últimos 30 dias'})
+                Raio-X 360° Google Ads &amp; GA4 ({activeInsights.period_note || 'Últimos 30 dias'})
               </h3>
               <p className="text-xs text-zinc-500">
-                Campanhas ativas, termos reais buscados pelos clientes, palavras-chave e dispositivos
+                Campanhas, termos pesquisados, palavras-chave, idade, gênero, dispositivos e páginas/canais do site
               </p>
             </div>
 
@@ -820,7 +1153,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
               <button
                 type="button"
                 onClick={() => setInsightTab('campaigns')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 font-medium ${
                   insightTab === 'campaigns'
                     ? 'bg-zinc-800 text-zinc-100'
                     : 'text-zinc-400 hover:text-zinc-200'
@@ -832,19 +1165,19 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
               <button
                 type="button"
                 onClick={() => setInsightTab('terms')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 font-medium ${
                   insightTab === 'terms'
                     ? 'bg-zinc-800 text-zinc-100'
                     : 'text-zinc-400 hover:text-zinc-200'
                 }`}
               >
                 <Search className="h-3 w-3 text-emerald-400" />
-                Termos Pesquisados ({activeInsights.search_terms.length})
+                Termos ({activeInsights.search_terms.length})
               </button>
               <button
                 type="button"
                 onClick={() => setInsightTab('keywords')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 font-medium ${
                   insightTab === 'keywords'
                     ? 'bg-zinc-800 text-zinc-100'
                     : 'text-zinc-400 hover:text-zinc-200'
@@ -855,8 +1188,32 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
               </button>
               <button
                 type="button"
+                onClick={() => setInsightTab('age')}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 font-medium ${
+                  insightTab === 'age'
+                    ? 'bg-zinc-800 text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Users className="h-3 w-3 text-pink-400" />
+                Idade ({activeInsights.age_groups?.length ?? 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => setInsightTab('gender')}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 font-medium ${
+                  insightTab === 'gender'
+                    ? 'bg-zinc-800 text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Users className="h-3 w-3 text-cyan-400" />
+                Gênero ({activeInsights.genders?.length ?? 0})
+              </button>
+              <button
+                type="button"
                 onClick={() => setInsightTab('devices')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 font-medium ${
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 font-medium ${
                   insightTab === 'devices'
                     ? 'bg-zinc-800 text-zinc-100'
                     : 'text-zinc-400 hover:text-zinc-200'
@@ -865,6 +1222,18 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
                 <Smartphone className="h-3 w-3 text-violet-400" />
                 Dispositivos ({activeInsights.devices.length})
               </button>
+              <button
+                type="button"
+                onClick={() => setInsightTab('ga4')}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 font-medium ${
+                  insightTab === 'ga4'
+                    ? 'bg-zinc-800 text-zinc-100'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Globe className="h-3 w-3 text-sky-400" />
+                Páginas &amp; Canais GA4 ({(activeInsights.ga4_pages?.length ?? 0) + (activeInsights.ga4_channels?.length ?? 0)})
+              </button>
             </div>
           </div>
 
@@ -872,7 +1241,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
             <div className="overflow-x-auto">
               {activeInsights.campaigns.length === 0 ? (
                 <p className="px-5 py-8 text-center text-xs text-zinc-500">
-                  Nenhuma campanha com impressões nos últimos 30 dias.
+                  Nenhuma campanha com impressões no período selecionado.
                 </p>
               ) : (
                 <table className="w-full border-collapse text-left">
@@ -938,9 +1307,24 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
 
           {insightTab === 'terms' && (
             <div className="overflow-x-auto">
+              {wastedTerms.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 bg-amber-500/5 px-5 py-2.5 text-[11px]">
+                  <span className="text-amber-200">
+                    {wastedTerms.length} termo(s) com gasto e 0 conversões detectados neste período.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyNegatives}
+                    className="inline-flex items-center gap-1 rounded border border-amber-500/35 bg-amber-500/15 px-2.5 py-1 font-medium text-amber-200 hover:bg-amber-500/25"
+                  >
+                    {copiedNegatives ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                    {copiedNegatives ? 'Negativas Copiadas!' : 'Copiar Lista p/ Negativar'}
+                  </button>
+                </div>
+              )}
               {activeInsights.search_terms.length === 0 ? (
                 <p className="px-5 py-8 text-center text-xs text-zinc-500">
-                  Nenhum termo de pesquisa registrado (contas só Performance Max ou sem cliques de Pesquisa nos últimos 30 dias).
+                  Nenhum termo de pesquisa registrado neste período.
                 </p>
               ) : (
                 <table className="w-full border-collapse text-left">
@@ -987,7 +1371,7 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
             <div className="overflow-x-auto">
               {activeInsights.keywords.length === 0 ? (
                 <p className="px-5 py-8 text-center text-xs text-zinc-500">
-                  Nenhuma palavra-chave de Pesquisa com cliques nos últimos 30 dias.
+                  Nenhuma palavra-chave de Pesquisa com cliques neste período.
                 </p>
               ) : (
                 <table className="w-full border-collapse text-left">
@@ -1034,6 +1418,116 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
             </div>
           )}
 
+          {insightTab === 'age' && (
+            <div className="p-5">
+              {!activeInsights.age_groups || activeInsights.age_groups.length === 0 ? (
+                <p className="py-6 text-center text-xs text-zinc-500">
+                  Dados de faixa etária não disponíveis para este tipo de campanha/período (clique em Sincronizar Tudo).
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  <div className="h-52 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={activeInsights.age_groups}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+                        <XAxis dataKey="label" stroke="#71717a" fontSize={11} />
+                        <YAxis stroke="#71717a" fontSize={11} />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: '#18181b',
+                            borderColor: '#27272a',
+                            borderRadius: '8px',
+                            fontSize: '12px',
+                          }}
+                        />
+                        <Bar dataKey="clicks" name="Cliques" fill={brandColor} radius={[4, 4, 0, 0]} />
+                        <Bar dataKey="conversions" name="Conversões" fill="#10b981" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse text-left">
+                      <thead>
+                        <tr className="border-b border-zinc-800/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                          <th className="px-4 py-2.5">Faixa Etária</th>
+                          <th className="px-4 py-2.5">Part. Cliques</th>
+                          <th className="px-4 py-2.5">Impressões</th>
+                          <th className="px-4 py-2.5">Cliques</th>
+                          <th className="px-4 py-2.5">CTR</th>
+                          <th className="px-4 py-2.5">Gasto</th>
+                          <th className="px-4 py-2.5">Conv.</th>
+                          <th className="px-4 py-2.5">CPL</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-800/60 font-mono text-xs">
+                        {activeInsights.age_groups.map((age, idx) => (
+                          <tr key={idx} className="hover:bg-zinc-900/60">
+                            <td className="px-4 py-2.5 font-sans font-medium text-zinc-100">{age.label}</td>
+                            <td className="px-4 py-2.5 text-pink-300">{age.share_pct}%</td>
+                            <td className="px-4 py-2.5 text-zinc-400">{age.impressions.toLocaleString('pt-BR')}</td>
+                            <td className="px-4 py-2.5 text-zinc-200">{age.clicks}</td>
+                            <td className="px-4 py-2.5 text-zinc-400">{age.ctr.toFixed(2)}%</td>
+                            <td className="px-4 py-2.5 text-zinc-100">{formatBRLDetailed(age.spend)}</td>
+                            <td className="px-4 py-2.5 font-semibold text-emerald-400">{age.conversions}</td>
+                            <td className="px-4 py-2.5 text-zinc-300">{age.cpl > 0 ? formatBRLDetailed(age.cpl) : '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {insightTab === 'gender' && (
+            <div className="p-5">
+              {!activeInsights.genders || activeInsights.genders.length === 0 ? (
+                <p className="py-6 text-center text-xs text-zinc-500">
+                  Dados de gênero não disponíveis para este tipo de campanha/período (clique em Sincronizar Tudo).
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  {activeInsights.genders.map((g, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-4 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-zinc-100">{g.label}</span>
+                        <span className="rounded bg-cyan-500/15 px-2 py-0.5 font-mono text-[11px] text-cyan-300">
+                          {g.share_pct}% cliques
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
+                        <div className="h-full rounded-full bg-cyan-400" style={{ width: `${Math.min(100, g.share_pct)}%` }} />
+                      </div>
+                      <div className="grid grid-cols-4 gap-2 pt-1 font-mono text-xs">
+                        <div>
+                          <p className="text-[10px] text-zinc-500">Cliques</p>
+                          <p className="font-semibold text-zinc-100">{g.clicks}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] text-zinc-500">CTR</p>
+                          <p className="font-semibold text-zinc-300">{g.ctr.toFixed(1)}%</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] text-zinc-500">Gasto</p>
+                          <p className="font-semibold text-zinc-100">{formatBRL(g.spend)}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] text-zinc-500">Conv.</p>
+                          <p className="font-semibold text-emerald-400">{g.conversions}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {insightTab === 'devices' && (
             <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-3">
               {activeInsights.devices.map((dev, idx) => (
@@ -1071,6 +1565,75 @@ export function PerformanceModule({ clients }: PerformanceModuleProps) {
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+
+          {insightTab === 'ga4' && (
+            <div className="grid grid-cols-1 gap-6 p-5 lg:grid-cols-12">
+              <div className="lg:col-span-5 space-y-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  Origens de Tráfego (Canais GA4)
+                </h4>
+                {!activeInsights.ga4_channels || activeInsights.ga4_channels.length === 0 ? (
+                  <p className="text-xs text-zinc-500">Sem dados de canais GA4 para este cliente.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {activeInsights.ga4_channels.map((ch, idx) => (
+                      <div
+                        key={idx}
+                        className="rounded-lg border border-zinc-800 bg-zinc-950/70 p-3 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-medium text-zinc-200">{ch.channel}</span>
+                          <span className="font-mono text-sky-300">
+                            {ch.sessions} sessões ({ch.share_pct}%)
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-900">
+                          <div className="h-full rounded-full bg-sky-400" style={{ width: `${Math.min(100, ch.share_pct)}%` }} />
+                        </div>
+                        <p className="font-mono text-[10px] text-emerald-400">
+                          {ch.conversions} conversão(ões) atribuída(s)
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="lg:col-span-7 space-y-3">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  Páginas Mais Acessadas no Site (GA4)
+                </h4>
+                {!activeInsights.ga4_pages || activeInsights.ga4_pages.length === 0 ? (
+                  <p className="text-xs text-zinc-500">Sem páginas GA4 registradas neste período.</p>
+                ) : (
+                  <div className="overflow-x-auto rounded-lg border border-zinc-800">
+                    <table className="w-full border-collapse text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-zinc-800 bg-zinc-950 text-[10px] uppercase tracking-wider text-zinc-500">
+                          <th className="px-3.5 py-2.5">Página (URL)</th>
+                          <th className="px-3.5 py-2.5">Visualizações</th>
+                          <th className="px-3.5 py-2.5">Sessões</th>
+                          <th className="px-3.5 py-2.5">Conversões</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-800/60 font-mono">
+                        {activeInsights.ga4_pages.map((pg, idx) => (
+                          <tr key={idx} className="hover:bg-zinc-900/50">
+                            <td className="px-3.5 py-2 font-sans text-zinc-200 truncate max-w-[260px]">
+                              {pg.page_path}
+                            </td>
+                            <td className="px-3.5 py-2 text-zinc-400">{pg.views.toLocaleString('pt-BR')}</td>
+                            <td className="px-3.5 py-2 text-zinc-200">{pg.sessions.toLocaleString('pt-BR')}</td>
+                            <td className="px-3.5 py-2 font-semibold text-emerald-400">{pg.conversions}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>

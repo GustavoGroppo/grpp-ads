@@ -190,6 +190,15 @@ create table if not exists public.site_monitors (
 );
 
 -- ============================================================================
+-- 7b. Configurações & Cofre de Chaves de API (Sincronização entre Computadores)
+-- ============================================================================
+create table if not exists public.agency_settings (
+  workspace_key text primary key default 'default',
+  config_json jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+-- ============================================================================
 -- 8. Permissões & RLS (Uso interno do App Desktop/Local com Anon/Publishable Key)
 -- ============================================================================
 do $$
@@ -205,7 +214,8 @@ begin
     'client_checklists',
     'proposals',
     'ad_campaigns',
-    'site_monitors'
+    'site_monitors',
+    'agency_settings'
   ]
   loop
     execute format('grant select, insert, update, delete on table public.%I to anon, authenticated', tbl);

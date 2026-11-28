@@ -60,6 +60,10 @@ export interface SiteAuditReport {
   has_whatsapp_cta: boolean
   has_google_tag: boolean
   has_meta_pixel: boolean
+  has_mobile_viewport?: boolean
+  instagram_handle?: string
+  extracted_email?: string
+  extracted_phone?: string
   detected_colors: BrandColors
   opportunity_score: number
   issues: string[]
@@ -368,6 +372,12 @@ export interface CampaignEvaluationResponse {
 
 export type ProposalMode = 'presentation' | 'commercial'
 
+export interface PortfolioSiteItem {
+  name: string
+  niche: string
+  website_url: string
+}
+
 export interface ProposalRequestPayload {
   client_name: string
   niche: string
@@ -379,6 +389,7 @@ export interface ProposalRequestPayload {
   setup_ads: number
   setup_gbp: number
   setup_automation: number
+  setup_discount_pct?: number
   monthly_ads_fee: number
   monthly_lp_hosting_fee: number
   monthly_gbp_fee: number
@@ -386,6 +397,9 @@ export interface ProposalRequestPayload {
   ad_spend_budget: number
   domain_yearly_cost: number
   hosting_monthly_cost: number
+  hosting_provider?: string
+  contract_months?: number
+  portfolio_sites?: PortfolioSiteItem[]
   estimated_clicks: number
   estimated_leads: number
   estimated_sales: number
@@ -411,6 +425,7 @@ export type ModuleId =
   | 'performance'
   | 'relatorios'
   | 'estudio_criativo'
+  | 'central_solo'
 
 export const PROSPECT_STAGES: ReadonlyArray<{
   id: ProspectStage
@@ -498,12 +513,41 @@ export interface GoogleAdsDeviceRow {
   share_pct: number
 }
 
+export interface GoogleAdsDemographicRow {
+  label: string
+  impressions: number
+  clicks: number
+  spend: number
+  conversions: number
+  share_pct: number
+  ctr: number
+  cpl: number
+}
+
+export interface Ga4PageRow {
+  page_path: string
+  views: number
+  sessions: number
+  conversions: number
+}
+
+export interface Ga4ChannelRow {
+  channel: string
+  sessions: number
+  conversions: number
+  share_pct: number
+}
+
 export interface GoogleAdsInsights {
   period_note: string
   campaigns: GoogleAdsCampaignRow[]
   keywords: GoogleAdsKeywordRow[]
   search_terms: GoogleAdsSearchTermRow[]
   devices: GoogleAdsDeviceRow[]
+  age_groups?: GoogleAdsDemographicRow[]
+  genders?: GoogleAdsDemographicRow[]
+  ga4_pages?: Ga4PageRow[]
+  ga4_channels?: Ga4ChannelRow[]
 }
 
 export interface MetricsSyncResult {
@@ -512,6 +556,7 @@ export interface MetricsSyncResult {
   ga4_synced: boolean
   imported_count: number
   snapshots?: MetricSnapshot[]
+  daily_snapshots?: MetricSnapshot[]
   ads_insights?: GoogleAdsInsights | null
   warnings: string[]
   error: string

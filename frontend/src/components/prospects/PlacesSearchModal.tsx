@@ -23,6 +23,7 @@ export function PlacesSearchModal({
   const [results, setResults] = useState<PlaceCandidate[]>([])
   const [hasSearched, setHasSearched] = useState(false)
   const [addingName, setAddingName] = useState<string | null>(null)
+  const [batchImporting, setBatchImporting] = useState(false)
 
   if (!open) return null
 
@@ -39,10 +40,24 @@ export function PlacesSearchModal({
     }
   }
 
+  const buildAuditNotes = (candidate: PlaceCandidate): string => {
+    const auditIssues = candidate.audit?.issues ?? candidate.opportunities
+    const extraContacts = [
+      candidate.audit?.instagram_handle ? `Instagram: ${candidate.audit.instagram_handle}` : '',
+      candidate.audit?.extracted_email ? `E-mail: ${candidate.audit.extracted_email}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+    const base =
+      auditIssues.length > 0
+        ? `Auditoria Web: ${auditIssues.join(' | ')}.`
+        : 'Capturado via Webscraping & Overpass/Places.'
+    return extraContacts ? `${base} [${extraContacts}]` : base
+  }
+
   const handleAdd = async (candidate: PlaceCandidate) => {
     setAddingName(candidate.company_name)
     try {
-      const auditIssues = candidate.audit?.issues ?? candidate.opportunities
       await onAddProspect({
         company_name: candidate.company_name,
         niche: candidate.niche,
@@ -52,10 +67,7 @@ export function PlacesSearchModal({
         google_rating: candidate.google_rating,
         reviews_count: candidate.reviews_count,
         stage: 'novo',
-        audit_notes:
-          auditIssues.length > 0
-            ? `Auditoria Web: ${auditIssues.join(' | ')}.`
-            : 'Capturado via Webscraping & Google Places.',
+        audit_notes: buildAuditNotes(candidate),
       })
     } finally {
       setAddingName(null)
@@ -65,6 +77,33 @@ export function PlacesSearchModal({
   const displayedResults = onlyHighOpportunity
     ? results.filter((r) => !r.website_url || (r.audit?.opportunity_score ?? 80) >= 75)
     : results
+
+  const notAddedDisplayed = displayedResults.filter(
+    (item) => !existingNames.has(item.company_name.toLowerCase()),
+  )
+
+  const handleBatchImportTop = async () => {
+    const batch = notAddedDisplayed.slice(0, 10)
+    if (batch.length === 0) return
+    setBatchImporting(true)
+    try {
+      for (const candidate of batch) {
+        await onAddProspect({
+          company_name: candidate.company_name,
+          niche: candidate.niche,
+          city: candidate.city,
+          phone: candidate.phone,
+          website_url: candidate.website_url,
+          google_rating: candidate.google_rating,
+          reviews_count: candidate.reviews_count,
+          stage: 'novo',
+          audit_notes: buildAuditNotes(candidate),
+        })
+      }
+    } finally {
+      setBatchImporting(false)
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
@@ -76,10 +115,10 @@ export function PlacesSearchModal({
         <div className="flex items-center justify-between border-b border-zinc-800 px-6 py-4">
           <div>
             <h2 className="text-base font-semibold text-zinc-100">
-              Radar de Prospecção & Webscraping de Sites
+              Radar de Prospecção & Webscraping Profundo de Sites
             </h2>
             <p className="mt-0.5 text-xs text-zinc-400">
-              Encontra empresas por nicho/cidade e analisa o site automaticamente (SSL, WhatsApp, Google Tag, Meta Pixel).
+              Varre OpenStreetMap (Overpass + Nominatim) ou Google Places, encontra dezenas de empresas e audita SSL, WhatsApp, Pixel, Instagram e E-mail.
             </p>
           </div>
           <button
@@ -100,7 +139,7 @@ export function PlacesSearchModal({
               type="text"
               value={niche}
               onChange={(e) => setNiche(e.target.value)}
-              placeholder="Nicho (ex: clínica odontológica, estética, advocacia)"
+              placeholder="Nicho (ex: clínica odontológica, estética, advocacia, pet)"
               className="flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-blue-500 focus:outline-none"
             />
             <div className="relative flex-1">
@@ -123,21 +162,43 @@ export function PlacesSearchModal({
             </button>
           </div>
 
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
-            <input
-              type="checkbox"
-              checked={onlyHighOpportunity}
-              onChange={(e) => setOnlyHighOpportunity(e.target.checked)}
-              className="rounded border-zinc-700 bg-zinc-900 text-blue-600"
-            />
-            Mostrar apenas empresas sem site ou com falhas técnicas graves (Score ≥ 75%)
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-400">
+              <input
+                type="checkbox"
+                checked={onlyHighOpportunity}
+                onChange={(e) => setOnlyHighOpportunity(e.target.checked)}
+                className="rounded border-zinc-700 bg-zinc-900 text-blue-600"
+              />
+              Mostrar apenas sem site ou falhas graves (Score ≥ 75%)
+            </label>
+
+            {hasSearched && results.length > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="rounded bg-zinc-800 px-2 py-0.5 font-mono text-[11px] text-zinc-300">
+                  {displayedResults.length} de {results.length} empresa(s)
+                </span>
+                {notAddedDisplayed.length > 1 && (
+                  <button
+                    type="button"
+                    disabled={batchImporting}
+                    onClick={handleBatchImportTop}
+                    className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-40"
+                  >
+                    {batchImporting
+                      ? 'Importando...'
+                      : `+ Importar Top ${Math.min(10, notAddedDisplayed.length)} p/ Funil`}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
         </form>
 
         <div className="flex-1 overflow-y-auto px-6 py-4 space-y-3">
           {!hasSearched ? (
             <div className="py-10 text-center text-xs text-zinc-500">
-              Digite um nicho e cidade acima para buscar empresas e auditar a presença web delas.
+              Digite um nicho e cidade acima para buscar dezenas de empresas reais e auditar a presença web delas.
             </div>
           ) : (
             <>
@@ -147,8 +208,8 @@ export function PlacesSearchModal({
                     Nenhuma empresa real encontrada para esta busca.
                   </p>
                   <p className="text-[11px] text-zinc-500">
-                    O radar usa busca gratuita via OpenStreetMap por padrão; para ampliar resultados com telefone e nota do Google Maps, conecte{' '}
-                    <code className="font-mono text-zinc-300">GOOGLE_PLACES_API_KEY</code> no arquivo <code className="font-mono text-zinc-300">.env</code>.
+                    O radar usa busca gratuita combinada (Overpass API + Nominatim); para resultados adicionais com telefone e avaliações do Google Maps, conecte{' '}
+                    <code className="font-mono text-zinc-300">GOOGLE_PLACES_API_KEY</code> em Conexões &amp; .env.
                   </p>
                 </div>
               ) : (
@@ -178,6 +239,11 @@ export function PlacesSearchModal({
                           >
                             Potencial de Venda: {score}%
                           </span>
+                          {item.audit?.instagram_handle && (
+                            <span className="rounded border border-pink-500/30 bg-pink-500/10 px-1.5 py-0.5 font-mono text-[10px] text-pink-300">
+                              {item.audit.instagram_handle}
+                            </span>
+                          )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
@@ -192,6 +258,11 @@ export function PlacesSearchModal({
                             <Globe className="h-3 w-3 shrink-0" />
                             {item.website_url || 'Sem site próprio'}
                           </span>
+                          {item.audit?.extracted_email && (
+                            <span className="truncate max-w-[180px] text-zinc-400">
+                              ✉ {item.audit.extracted_email}
+                            </span>
+                          )}
                         </div>
 
                         {issues.length > 0 && (

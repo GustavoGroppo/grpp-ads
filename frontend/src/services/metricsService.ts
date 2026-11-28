@@ -9,6 +9,38 @@ import type {
 
 const STORAGE_KEY = 'agency_os_metrics_v2'
 const INSIGHTS_STORAGE_KEY = 'agency_os_ads_insights_v1'
+const DAILY_STORAGE_KEY = 'agency_os_daily_metrics_v1'
+
+function readLocalDailyMap(): Record<string, MetricSnapshot[]> {
+  try {
+    const raw = localStorage.getItem(DAILY_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as Record<string, MetricSnapshot[]>
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeLocalDaily(clientId: string, rows: MetricSnapshot[]): void {
+  try {
+    const map = readLocalDailyMap()
+    const existing = map[clientId] ?? []
+    const merged = new Map<string, MetricSnapshot>()
+    for (const item of existing) {
+      merged.set(`${item.source}::${item.period_start}`, item)
+    }
+    for (const item of rows) {
+      merged.set(`${item.source}::${item.period_start}`, item)
+    }
+    map[clientId] = Array.from(merged.values()).sort((a, b) =>
+      a.period_start.localeCompare(b.period_start),
+    )
+    localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify(map))
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function readLocalInsightsMap(): Record<string, GoogleAdsInsights> {
   try {
@@ -182,11 +214,18 @@ export const metricsService = {
     return map[clientId] ?? null
   },
 
+  getCachedDailyMetrics(clientId: string): MetricSnapshot[] {
+    const map = readLocalDailyMap()
+    return map[clientId] ?? []
+  },
+
   async syncFromApis(params: {
     client_id: string
     google_ads_id: string
     ga4_property_id: string
     months?: number
+    start_date?: string
+    end_date?: string
   }): Promise<MetricsSyncResult> {
     const resp = await fetch(`${API_BASE_URL}/api/metrics/sync`, {
       method: 'POST',
@@ -196,6 +235,8 @@ export const metricsService = {
         google_ads_id: params.google_ads_id,
         ga4_property_id: params.ga4_property_id,
         months: params.months ?? 6,
+        start_date: params.start_date ?? '',
+        end_date: params.end_date ?? '',
       }),
       signal: AbortSignal.timeout(65000),
     })
@@ -209,6 +250,19 @@ export const metricsService = {
       google_ads_synced: boolean
       ga4_synced: boolean
       snapshots: Array<{
+        period_start: string
+        period_end: string
+        period_label: string
+        source: MetricSource
+        spend: number
+        impressions: number
+        clicks: number
+        conversions: number
+        cpc: number
+        roas: number
+        sessions: number
+      }>
+      daily_snapshots?: Array<{
         period_start: string
         period_end: string
         period_label: string
@@ -242,6 +296,26 @@ export const metricsService = {
     }
 
     const nowIso = new Date().toISOString()
+    const mappedDaily: MetricSnapshot[] = (data.daily_snapshots ?? []).map((row, idx) => ({
+      id: `daily-${row.source}-${row.period_start}-${idx}`,
+      client_id: params.client_id,
+      period_start: row.period_start,
+      period_end: row.period_end,
+      period_label: row.period_label,
+      source: row.source,
+      spend: row.spend,
+      impressions: row.impressions,
+      clicks: row.clicks,
+      conversions: row.conversions,
+      cpc: row.cpc,
+      roas: row.roas,
+      sessions: row.sessions,
+      created_at: nowIso,
+    }))
+    if (mappedDaily.length > 0) {
+      writeLocalDaily(params.client_id, mappedDaily)
+    }
+
     const mappedSnapshots: MetricSnapshot[] = data.snapshots.map((row, idx) => ({
       id: `sync-${row.source}-${row.period_start}-${idx}`,
       client_id: params.client_id,
@@ -319,6 +393,7 @@ export const metricsService = {
           ga4_synced: data.ga4_synced,
           imported_count: importedCount || refreshed.length,
           snapshots: refreshed.length > 0 ? refreshed : mappedSnapshots,
+          daily_snapshots: this.getCachedDailyMetrics(params.client_id),
           ads_insights: data.ads_insights ?? this.getCachedAdsInsights(params.client_id),
           warnings,
           error: '',
@@ -354,6 +429,7 @@ export const metricsService = {
       ga4_synced: data.ga4_synced,
       imported_count: importedCount,
       snapshots: mergedLocal.sort((a, b) => a.period_start.localeCompare(b.period_start)),
+      daily_snapshots: this.getCachedDailyMetrics(params.client_id),
       ads_insights: data.ads_insights ?? this.getCachedAdsInsights(params.client_id),
       warnings,
       error: '',

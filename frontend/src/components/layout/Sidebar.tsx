@@ -10,6 +10,7 @@ import {
   Megaphone,
   Sparkles,
   X,
+  Zap,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ModuleId } from '../../types/agency'
@@ -88,6 +89,12 @@ export function Sidebar({
       label: 'Propostas & Preços',
       icon: Calculator,
       group: 'vendas',
+    },
+    {
+      id: 'central_solo',
+      label: 'Central Solo · Rotina',
+      icon: Zap,
+      group: 'operacao',
     },
     {
       id: 'google_ads',

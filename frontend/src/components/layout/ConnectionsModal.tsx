@@ -3,6 +3,9 @@ import {
   Check,
   CheckCircle2,
   CircleDashed,
+  Cloud,
+  CloudDownload,
+  CloudUpload,
   Copy,
   Database,
   ExternalLink,
@@ -16,10 +19,14 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import {
+  AGENCY_SETTINGS_SQL_SNIPPET,
   API_BASE_URL,
+  checkCloudSettingsStatus,
   configureSupabaseRuntime,
   getActiveSupabaseUrl,
   getIsSupabaseConfigured,
+  pullApiKeysFromSupabase,
+  pushApiKeysToSupabase,
   testSupabaseSchema,
 } from '../../lib/supabase'
 
@@ -91,7 +98,30 @@ export function ConnectionsModal({
   const [saveFeedback, setSaveFeedback] = useState('')
   const [saveWarning, setSaveWarning] = useState('')
   const [needsSchemaSql, setNeedsSchemaSql] = useState(false)
+  const [needsVaultTable, setNeedsVaultTable] = useState(false)
   const [copiedSql, setCopiedSql] = useState(false)
+  const [copiedVaultSql, setCopiedVaultSql] = useState(false)
+  const [autoCloudSync, setAutoCloudSync] = useState(true)
+  const [cloudKeysCount, setCloudKeysCount] = useState<number | null>(null)
+  const [cloudUpdatedAt, setCloudUpdatedAt] = useState<string>('')
+  const [cloudSyncing, setCloudSyncing] = useState(false)
+
+  const refreshCloudStatus = useCallback(async () => {
+    if (!getIsSupabaseConfigured()) {
+      setCloudKeysCount(null)
+      setCloudUpdatedAt('')
+      return
+    }
+    const status = await checkCloudSettingsStatus()
+    if (status.needsTable) {
+      setNeedsVaultTable(true)
+      setCloudKeysCount(null)
+    } else if (status.ok) {
+      setNeedsVaultTable(false)
+      setCloudKeysCount(status.remoteKeysCount)
+      setCloudUpdatedAt(status.updatedAt ?? '')
+    }
+  }, [])
 
   const refreshStatus = useCallback(async () => {
     setChecking(true)
@@ -112,12 +142,13 @@ export function ConnectionsModal({
       } else {
         setBackendOnline(false)
       }
+      await refreshCloudStatus()
     } catch {
       setBackendOnline(false)
     } finally {
       setChecking(false)
     }
-  }, [])
+  }, [refreshCloudStatus])
 
   useEffect(() => {
     if (!open) return
@@ -139,6 +170,7 @@ export function ConnectionsModal({
           if (data.agency_name) {
             setAgencyName((prev) => prev || data.agency_name)
           }
+          await refreshCloudStatus()
         } else {
           setBackendOnline(false)
         }
@@ -149,7 +181,7 @@ export function ConnectionsModal({
     return () => {
       active = false
     }
-  }, [open])
+  }, [open, refreshCloudStatus])
 
   if (!open) return null
 
@@ -240,9 +272,29 @@ export function ConnectionsModal({
       if (connectedRuntimeNow || getIsSupabaseConfigured()) {
         const schemaCheck = await testSupabaseSchema()
         if (schemaCheck.ok) {
+          let vaultMsg = ''
+          if (autoCloudSync) {
+            // 1) Se faltarem chaves neste PC mas já existirem na nuvem, baixa automaticamente
+            const pulled = await pullApiKeysFromSupabase({ overwriteLocal: false })
+            // 2) Envia todas as chaves atuais deste PC para manter o cofre na nuvem atualizado
+            const pushed = await pushApiKeysToSupabase()
+            if (pushed.needsTable || pulled.needsTable) {
+              setNeedsVaultTable(true)
+              vaultMsg =
+                ' (Para salvar as chaves na nuvem, clique em "Copiar SQL do Cofre" no bloco 3 e execute no Supabase).'
+            } else if (pushed.ok) {
+              setNeedsVaultTable(false)
+              setCloudKeysCount(pushed.savedKeys)
+              vaultMsg =
+                pulled.restoredKeys > 0
+                  ? ` · ${pulled.restoredKeys} chave(s) restaurada(s) da nuvem e ${pushed.savedKeys} sincronizada(s) no Supabase!`
+                  : ` · ${pushed.savedKeys} chave(s) salva(s) na nuvem do Supabase!`
+            }
+          }
           await onConnectionsUpdated?.()
+          await refreshStatus()
           setSaveFeedback(
-            'Tudo conectado ao vivo! Banco Supabase verificado e chaves de IA/Fotos ativas imediatamente.',
+            `Tudo conectado ao vivo! Banco Supabase verificado e APIs ativas.${vaultMsg}`,
           )
         } else if (schemaCheck.reason === 'missing_schema') {
           setNeedsSchemaSql(true)
@@ -289,6 +341,67 @@ export function ConnectionsModal({
     } finally {
       setSavingEnv(false)
     }
+  }
+
+  const handleManualPushCloud = async () => {
+    setCloudSyncing(true)
+    setSaveFeedback('')
+    setSaveWarning('')
+    try {
+      const res = await pushApiKeysToSupabase()
+      if (res.needsTable) {
+        setNeedsVaultTable(true)
+        setSaveWarning(
+          'A tabela agency_settings ainda não existe neste Supabase. Clique em "Copiar SQL do Cofre" abaixo e cole no SQL Editor do Supabase.',
+        )
+      } else if (res.ok) {
+        setNeedsVaultTable(false)
+        setCloudKeysCount(res.savedKeys)
+        setCloudUpdatedAt(new Date().toISOString())
+        setSaveFeedback(
+          `${res.savedKeys} configuração(ões) de API e GA4 JSON enviadas para a nuvem do Supabase com segurança!`,
+        )
+      } else {
+        setSaveWarning(res.error || 'Não foi possível enviar chaves para o Supabase.')
+      }
+    } finally {
+      setCloudSyncing(false)
+    }
+  }
+
+  const handleManualPullCloud = async () => {
+    setCloudSyncing(true)
+    setSaveFeedback('')
+    setSaveWarning('')
+    try {
+      const res = await pullApiKeysFromSupabase({ overwriteLocal: true })
+      if (res.needsTable) {
+        setNeedsVaultTable(true)
+        setSaveWarning(
+          'A tabela agency_settings ainda não existe no Supabase. Rode o SQL atualizado primeiro.',
+        )
+      } else if (res.ok) {
+        await refreshStatus()
+        await onConnectionsUpdated?.()
+        if (res.restoredKeys > 0) {
+          setSaveFeedback(
+            `${res.restoredKeys} chave(s) restaurada(s) da nuvem para este computador e aplicadas no .env!`,
+          )
+        } else {
+          setSaveWarning('Nenhuma chave salva na nuvem do Supabase encontrada ainda.')
+        }
+      } else {
+        setSaveWarning(res.error || 'Erro ao restaurar chaves do Supabase.')
+      }
+    } finally {
+      setCloudSyncing(false)
+    }
+  }
+
+  const handleCopyVaultSql = async () => {
+    await navigator.clipboard.writeText(AGENCY_SETTINGS_SQL_SNIPPET)
+    setCopiedVaultSql(true)
+    setTimeout(() => setCopiedVaultSql(false), 2500)
   }
 
   const handleCopySchemaSql = async () => {
@@ -767,6 +880,85 @@ export function ConnectionsModal({
                       placeholder="Agency OS"
                       className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-zinc-100"
                     />
+                  </div>
+                </div>
+              </div>
+
+              {/* Cofre na Nuvem: Sincronizar Chaves de API entre Computadores */}
+              <div className="rounded-lg border border-blue-500/25 bg-blue-500/5 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Cloud className="h-3.5 w-3.5 text-blue-400" />
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-blue-200">
+                      Cofre na Nuvem (Usar em Outro Computador sem Reconfigurar)
+                    </span>
+                  </div>
+                  {cloudKeysCount !== null && (
+                    <span className="rounded bg-blue-500/15 px-2 py-0.5 font-mono text-[10px] text-blue-300">
+                      {cloudKeysCount} chave(s) na nuvem
+                      {cloudUpdatedAt
+                        ? ` · ${new Date(cloudUpdatedAt).toLocaleDateString('pt-BR')}`
+                        : ''}
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-[11px] leading-relaxed text-zinc-400">
+                  Salva todas as suas chaves (Google Ads OAuth, Service Account GA4, Gemini, Cloudflare, Pixabay, Pexels e Places) na tabela{' '}
+                  <code className="text-zinc-200">agency_settings</code> do seu Supabase. Em um novo PC, basta conectar o Supabase para restaurar tudo automaticamente.
+                </p>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-[11px] text-zinc-300">
+                    <input
+                      type="checkbox"
+                      checked={autoCloudSync}
+                      onChange={(e) => setAutoCloudSync(e.target.checked)}
+                      className="rounded border-zinc-700 bg-zinc-900 text-blue-600"
+                    />
+                    Sincronizar automaticamente com o Supabase ao salvar
+                  </label>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {needsVaultTable && (
+                      <button
+                        type="button"
+                        onClick={handleCopyVaultSql}
+                        className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/15 px-2.5 py-1 text-[11px] font-medium text-amber-200 hover:bg-amber-500/25"
+                      >
+                        {copiedVaultSql ? (
+                          <>
+                            <Check className="h-3 w-3 text-emerald-400" />
+                            SQL do Cofre Copiado!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" />
+                            Copiar SQL do Cofre (1x no Supabase)
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={!supabaseReady || cloudSyncing}
+                      onClick={handleManualPushCloud}
+                      className="inline-flex items-center gap-1 rounded border border-blue-500/35 bg-blue-500/15 px-2.5 py-1 text-[11px] font-medium text-blue-200 hover:bg-blue-500/25 disabled:opacity-40"
+                    >
+                      <CloudUpload className="h-3 w-3" />
+                      Enviar Chaves p/ Nuvem
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!supabaseReady || cloudSyncing}
+                      onClick={handleManualPullCloud}
+                      className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-40"
+                    >
+                      <CloudDownload className="h-3 w-3" />
+                      Restaurar Chaves da Nuvem
+                    </button>
                   </div>
                 </div>
               </div>

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import base64
-from typing import Literal
+from typing import Any, Literal
 from fpdf import FPDF
 from pydantic import BaseModel
 
@@ -25,13 +25,16 @@ class MetricPoint(BaseModel):
 class GenerateReportRequest(BaseModel):
     client_name: str
     niche: str = ""
-    period_label: str = "Últimos 6 Meses (Jun/26 - Nov/26)"
+    period_label: str = "Últimos 30 Dias"
+    start_date: str = ""
+    end_date: str = ""
     primary_color: str = "#3b82f6"
     report_profile: ReportProfile = "auto"
     google_ads_id: str = ""
     meta_ads_id: str = ""
     ga4_property_id: str = ""
     metrics: list[MetricPoint] = []
+    ads_insights: dict[str, Any] | None = None
 
 
 class ExecutiveAnalysis(BaseModel):
@@ -72,11 +75,16 @@ def _latin1_safe(text: str) -> str:
         "’": "'",
         "•": "-",
         "★": "*",
+        "→": "->",
     }
     out = text
     for k, v in replacements.items():
         out = out.replace(k, v)
     return out.encode("latin-1", "replace").decode("latin-1")
+
+
+def _fmt_brl(value: float) -> str:
+    return f"R$ {value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def _resolve_profile(req: GenerateReportRequest) -> Literal["paid_media", "website_only"]:
@@ -94,64 +102,74 @@ def _resolve_profile(req: GenerateReportRequest) -> Literal["paid_media", "websi
 
 def _build_website_only_analysis(req: GenerateReportRequest) -> ExecutiveAnalysis:
     ms = req.metrics
-    total_sessions = sum(m.sessions for m in ms) or 6420
-    total_conv = int(sum(m.conversions for m in ms) or 194)
-    organic_clicks = sum(m.clicks for m in ms) or int(total_sessions * 0.72)
-    conv_rate = (total_conv / total_sessions * 100) if total_sessions > 0 else 3.0
+    total_sessions = sum(m.sessions for m in ms)
+    total_conv = int(sum(m.conversions for m in ms))
+    organic_clicks = sum(m.clicks for m in ms) or total_sessions
+    conv_rate = (total_conv / total_sessions * 100) if total_sessions > 0 else 0.0
 
     if len(ms) >= 2 and ms[0].sessions > 0:
         session_growth = ((ms[-1].sessions - ms[0].sessions) / ms[0].sessions) * 100
     else:
-        session_growth = 34.0
+        session_growth = 0.0
 
     kpi_explanations = [
         {
-            "metric": f"Sessões Totais no Site (GA4): {total_sessions:,} visitas".replace(",", "."),
-            "meaning": f"Total de acessos reais ao site da {req.client_name} vindos de buscas orgânicas no Google, Perfil da Empresa (Google Maps), links do Instagram e tráfego direto.",
+            "metric": f"Visitas no Site (Sessões GA4): {total_sessions:,} acessos".replace(",", "."),
+            "meaning": f"Quantidade total de pessoas que acessaram o site da {req.client_name} vindas de buscas orgânicas no Google, Google Maps, link da bio do Instagram e acessos diretos.",
         },
         {
-            "metric": f"Buscas Orgânicas & Perfil Google: {organic_clicks:,} acessos".replace(",", "."),
-            "meaning": "Visitantes que encontraram o site gratuitamente pesquisando pelo serviço ou pela marca no Google, sem custo por clique.",
+            "metric": f"Cliques no WhatsApp & Orçamentos: {total_conv} oportunidades (Taxa de {conv_rate:.1f}%)",
+            "meaning": "Visitantes do site que clicaram diretamente no botão de WhatsApp ou solicitaram atendimento sem nenhum gasto com mídia paga.",
         },
         {
-            "metric": f"Contatos no WhatsApp & Formulários: {total_conv} leads (Taxa de {conv_rate:.1f}%)",
-            "meaning": "Visitantes do site que clicaram no botão flutuante de WhatsApp ou enviaram pedido de orçamento diretamente pela página.",
+            "metric": f"Alcance Orgânico (Buscas / Direto): {organic_clicks:,} entradas".replace(",", "."),
+            "meaning": "Visitantes que encontraram a empresa gratuitamente ao pesquisar pelo serviço na cidade.",
         },
         {
-            "metric": "Custo de Mídia Paga: R$ 0,00 (100% Orgânico / Site Próprio)",
-            "meaning": "Todos os contatos deste período foram gerados exclusivamente pela estrutura do site, SEO local e presença orgânica.",
+            "metric": "Custo com Anúncios Pagos: R$ 0,00 (100% Tráfego Orgânico)",
+            "meaning": "Todo o resultado veio exclusivamente da estrutura do site, SEO local e Google Meu Negócio.",
         },
         {
-            "metric": "Saúde Técnica, Velocidade Mobile & SSL: 99,9% Online (HTTPS Ativo)",
-            "meaning": "Garantia de que o site carrega rápido no 4G/5G, possui cadeado de segurança SSL e mantém o rastreamento GA4 funcionando sem quedas.",
+            "metric": "Saúde Técnica, Velocidade & SSL: Site Monitorado 24/7 (HTTPS Ativo)",
+            "meaning": "Garantia de carregamento leve no celular (4G/5G), certificado de segurança SSL ativo e rastreamento GA4 funcionando.",
         },
     ]
 
     highlights = [
-        f"Crescimento de +{session_growth:.0f}% no volume de visitas orgânicas ao site ao longo do período analisado.",
-        f"{total_conv} oportunidades comerciais (cliques no WhatsApp / orçamentos) geradas com custo zero de anúncios.",
-        "Estabilidade técnica de 99,9% de uptime, certificado SSL ativo e carregamento otimizado para dispositivos móveis.",
+        f"{total_sessions:,} visitas reais rastreadas pelo GA4 no período {req.period_label}.".replace(",", "."),
+        f"{total_conv} contatos comerciais captados no WhatsApp com custo zero de anúncios.",
+        (
+            f"Evolução de {session_growth:+.0f}% no volume de acessos entre o início e o fechamento do recorte."
+            if session_growth != 0
+            else "Estabilidade técnica de HTTPS, velocidade mobile e tagueamento GA4 ativos."
+        ),
     ]
 
     attention_points = [
-        "Mais de 82% dos acessos ao site acontecem pelo celular — manter botões de WhatsApp visíveis na primeira dobra continua sendo essencial.",
-        f"O site já converte {conv_rate:.1f}% dos visitantes organicamente; existe demanda reprimida na cidade que ainda não chega ao site por falta de campanhas de pesquisa.",
+        "Mais de 80% das visitas acontecem via celular — botões de WhatsApp na primeira dobra e tempo de resposta ágil são decisivos.",
+        f"Taxa de conversão orgânica em {conv_rate:.1f}%. Existe espaço para multiplicar leads ativando campanhas de Google Ads para buscas imediatas.",
     ]
 
     next_steps = [
-        "Publicar novas seções/páginas focadas nos serviços mais buscados na cidade para ampliar o ranqueamento orgânico (SEO Local).",
-        "Atualizar vitrine de depoimentos e fotos recentes para elevar a taxa de conversão orgânica da página acima de 3,8%.",
-        "Oportunidade de Expansão (Upsell): ativar uma campanha enxuta de Google Ads apontando para este site para multiplicar os leads mensais.",
+        "Reforçar termos locais e perguntas frequentes (FAQ) no site para ampliar posições orgânicas no Google.",
+        "Atualizar depoimentos e fotos reais para elevar a confiança de novos visitantes.",
+        "Avaliar campanha focada no Google Ads para capturar clientes que clicam nos primeiros anúncios.",
     ]
+
+    overview = (
+        f"Nenhum dado foi sincronizado ainda para {req.client_name} no período {req.period_label}. Clique em Sincronizar na tela para puxar sessões e conversões reais do GA4."
+        if len(ms) == 0
+        else (
+            f"No período {req.period_label}, o site da {req.client_name} ({req.niche or 'Negócio Local'}) "
+            f"registrou {total_sessions:,} sessões no Google Analytics 4 e gerou {total_conv} contatos no WhatsApp "
+            f"(taxa de conversão orgânica de {conv_rate:.1f}%), operando 100% com tráfego orgânico e site próprio.".replace(",", ".")
+        )
+    )
 
     return ExecutiveAnalysis(
         resolved_profile="website_only",
-        headline=f"Relatório de Performance do Site & SEO Local — {req.client_name}",
-        overview=(
-            f"No período {req.period_label}, o site oficial da {req.client_name} ({req.niche or 'Negócio Local'}) "
-            f"recebeu {total_sessions:,} sessões rastreadas pelo Google Analytics 4 e gerou {total_conv} cliques diretos "
-            f"para o WhatsApp/contato (taxa de conversão de {conv_rate:.1f}%), operando com 100% de tráfego orgânico e estabilidade técnica.".replace(",", ".")
-        ),
+        headline=f"Relatório Explicativo de Site, SEO Local & GA4 — {req.client_name}",
+        overview=overview,
         kpi_explanations=kpi_explanations,
         highlights=highlights,
         attention_points=attention_points,
@@ -161,68 +179,119 @@ def _build_website_only_analysis(req: GenerateReportRequest) -> ExecutiveAnalysi
 
 def _build_paid_media_analysis(req: GenerateReportRequest) -> ExecutiveAnalysis:
     ms = req.metrics
-    total_spend = sum(m.spend for m in ms) or 26950.0
-    total_clicks = sum(m.clicks for m in ms) or 14860
-    total_conv = sum(m.conversions for m in ms) or 585
-    total_sessions = sum(m.sessions for m in ms) or 19970
-    avg_cpc = total_spend / total_clicks if total_clicks > 0 else 1.81
-    cost_per_lead = total_spend / total_conv if total_conv > 0 else 46.07
-    avg_roas = (sum(m.roas for m in ms) / len(ms)) if ms else 5.8
-    conv_rate = (total_conv / total_clicks * 100) if total_clicks > 0 else 3.9
+    total_spend = sum(m.spend for m in ms)
+    total_impr = sum(m.impressions for m in ms)
+    total_clicks = sum(m.clicks for m in ms)
+    total_conv = sum(m.conversions for m in ms)
+    total_sessions = sum(m.sessions for m in ms)
+    avg_cpc = total_spend / total_clicks if total_clicks > 0 else 0.0
+    avg_ctr = (total_clicks / total_impr * 100) if total_impr > 0 else 0.0
+    cost_per_lead = total_spend / total_conv if total_conv > 0 else 0.0
+    roas_items = [m.roas for m in ms if m.roas > 0]
+    avg_roas = (sum(roas_items) / len(roas_items)) if roas_items else 0.0
+    conv_rate = (total_conv / total_clicks * 100) if total_clicks > 0 else 0.0
 
     if len(ms) >= 2 and ms[0].conversions > 0:
         growth_pct = ((ms[-1].conversions - ms[0].conversions) / ms[0].conversions) * 100
     else:
-        growth_pct = 48.5
+        growth_pct = 0.0
+
+    # Extrai insights reais do Raio-X (se enviados) para enriquecer os tópicos
+    insights = req.ads_insights or {}
+    age_list = insights.get("age_groups") or []
+    gender_list = insights.get("genders") or []
+    kw_list = insights.get("keywords") or []
+    term_list = insights.get("search_terms") or []
+
+    best_age = max(age_list, key=lambda a: float(a.get("conversions") or 0), default=None) if age_list else None
+    top_gender = max(gender_list, key=lambda g: int(g.get("clicks") or 0), default=None) if gender_list else None
+    top_term = term_list[0].get("term") if term_list else ""
+    wasted_terms = [t for t in term_list if float(t.get("spend") or 0) > 0 and float(t.get("conversions") or 0) == 0]
 
     kpi_explanations = [
         {
-            "metric": f"Investimento Total: R$ {total_spend:,.2f}".replace(",", "X").replace(".", ",").replace("X", "."),
-            "meaning": "Valor total aplicado diretamente nos anúncios (Google Ads / Meta Ads) durante o período analisado.",
+            "metric": f"Investimento em Anúncios: {_fmt_brl(total_spend)}",
+            "meaning": "Valor total investido em mídia no Google Ads/Meta durante o período analisado para colocar sua empresa na frente de quem busca pelo serviço.",
         },
         {
-            "metric": f"Cliques ({total_clicks:,}) & Sessões no Site ({total_sessions:,})".replace(",", "."),
-            "meaning": f"Quantidade de pessoas interessadas que clicaram nos anúncios e navegaram pela página da {req.client_name}.",
+            "metric": f"Impressões ({total_impr:,}) & Cliques Qualificados ({total_clicks:,}) — CTR {avg_ctr:.2f}%".replace(",", "."),
+            "meaning": f"Quantas vezes seu anúncio apareceu nas pesquisas (impressões) e quantas pessoas clicaram (CTR de {avg_ctr:.2f}%) para conhecer a página da {req.client_name}.",
         },
         {
-            "metric": f"Conversões / Leads ({int(total_conv)}) — Taxa de {conv_rate:.1f}%",
-            "meaning": "Ações reais de negócio (contatos no WhatsApp, agendamentos ou formulários enviados) geradas pelas campanhas.",
+            "metric": f"Visitas no Site (GA4): {total_sessions:,} sessões".replace(",", "."),
+            "meaning": "Acessos reais carregados na Landing Page/site da empresa, considerando anúncios, Google orgânico e acessos diretos.",
         },
         {
-            "metric": f"CPC Médio (R$ {avg_cpc:.2f}) & Custo por Lead (R$ {cost_per_lead:.2f})".replace(".", ","),
-            "meaning": "Quanto custou cada visitante no site (CPC) e quanto custou cada oportunidade real de venda no WhatsApp (CPL).",
+            "metric": f"Conversões / Leads ({int(total_conv)}) — Taxa de Conversão de {conv_rate:.1f}%",
+            "meaning": "Contatos reais de negócio (cliques no botão do WhatsApp, ligações ou formulários enviados). Quanto maior que 3%, mais eficiente está a Landing Page.",
         },
         {
-            "metric": f"ROAS Médio ({avg_roas:.1f}x)",
-            "meaning": f"Retorno estimado sobre o investimento publicitário: cada R$ 1,00 investido retornou cerca de R$ {avg_roas:.2f} em oportunidades.".replace(".", ","),
+            "metric": f"CPC Médio ({_fmt_brl(avg_cpc)}) & Custo por Lead / CPL ({_fmt_brl(cost_per_lead)})",
+            "meaning": "Quanto custou em média cada clique no anúncio (CPC) e quanto custou cada oportunidade comercial real que chegou no WhatsApp (CPL).",
         },
     ]
+
+    if avg_roas > 0:
+        kpi_explanations.append(
+            {
+                "metric": f"ROAS Médio ({avg_roas:.2f}x)",
+                "meaning": f"Retorno sobre investimento registrado nas plataformas: cada R$ 1,00 aplicado retornou R$ {avg_roas:.2f} em valor atribuído.",
+            }
+        )
 
     highlights = [
-        f"Crescimento de +{growth_pct:.0f}% no volume mensal de conversões entre o início e o fechamento do período.",
-        f"Redução progressiva do CPC médio para R$ {avg_cpc:.2f}, gerando mais tráfego qualificado com a mesma verba.".replace(".", ","),
-        f"Taxa de conversão de {conv_rate:.1f}% acima da média do segmento de {req.niche or 'negócios locais'} (referência: 2,5% a 3,2%).",
+        f"Total de {int(total_conv)} oportunidade(s) comercial(is) gerada(s) no período ({req.period_label}) com CPL médio de {_fmt_brl(cost_per_lead)}.",
+        f"CTR médio de {avg_ctr:.2f}% com {total_clicks:,} cliques direcionados para a página.".replace(",", "."),
     ]
+    if best_age and float(best_age.get("conversions") or 0) > 0:
+        highlights.append(
+            f"Faixa etária de melhor resposta: {best_age.get('label')} ({best_age.get('conversions')} conversões, {best_age.get('share_pct')}% dos cliques)."
+        )
+    if top_gender:
+        highlights.append(
+            f"Público por gênero predominante: {top_gender.get('label')} representando {top_gender.get('share_pct')}% dos cliques."
+        )
+    if top_term:
+        highlights.append(f"Principal termo de pesquisa real captado: \"{top_term}\".")
+    if growth_pct > 0:
+        highlights.append(f"Crescimento de +{growth_pct:.0f}% no volume de conversões ao longo dos registros do período.")
 
     attention_points = [
-        "Horários de pico entre 11h e 14h concentram 38% dos cliques no WhatsApp — velocidade de resposta comercial é decisiva para manter a conversão alta.",
-        "Termos genéricos de topo de funil tiveram custo por conversão 22% maior que termos de intenção imediata.",
+        "Atendimento imediato (abaixo de 5 minutos) no WhatsApp aumenta significativamente a taxa de agendamento dos leads recebidos.",
     ]
+    if wasted_terms:
+        attention_points.append(
+            f"{len(wasted_terms)} termo(s) de pesquisa consumiram verba sem conversão (ex.: \"{wasted_terms[0].get('term')}\") — já mapeados para negativação."
+        )
+    if total_clicks > 20 and conv_rate < 3.0:
+        attention_points.append(
+            f"A taxa de conversão da página está em {conv_rate:.1f}% — vale testar nova chamada na 1ª dobra ou reforço de prova social."
+        )
 
     next_steps = [
-        "Realocar 15% da verba para as campanhas e palavras-chave campeãs de conversão identificadas neste fechamento.",
-        "Ativar público de remarketing (visitantes dos últimos 30 dias no GA4/Meta Pixel) com oferta direta de agendamento.",
-        "Implementar teste A/B na dobra principal da Landing Page para elevar a taxa de conversão acima de 4,5%.",
+        "Concentrar verba nos grupos de palavras-chave exatas e faixas etárias com menor Custo por Lead (CPL).",
     ]
+    if wasted_terms:
+        next_steps.append("Aplicar a lista de palavras-chave negativas detectadas no Raio-X para economizar orçamento.")
+    if kw_list:
+        next_steps.append(f"Escalar impressões das palavras-chave campeãs (ex.: \"{kw_list[0].get('keyword')}\").")
+    next_steps.append("Manter acompanhamento diário e teste contínuo na dobra principal da Landing Page.")
+
+    overview = (
+        f"Ainda não existem métricas registradas para {req.client_name} em {req.period_label}. Clique em Sincronizar Dados do Período para gerar o relatório completo."
+        if len(ms) == 0
+        else (
+            f"No recorte {req.period_label}, a operação digital da {req.client_name} ({req.niche or 'Negócio Local'}) "
+            f"alcançou {total_impr:,} impressões, {total_clicks:,} cliques e {total_sessions:,} sessões no site, "
+            f"resultando em {int(total_conv)} conversões rastreadas com investimento de {_fmt_brl(total_spend)} "
+            f"e custo médio de {_fmt_brl(cost_per_lead)} por oportunidade no WhatsApp.".replace(",", ".")
+        )
+    )
 
     return ExecutiveAnalysis(
         resolved_profile="paid_media",
-        headline=f"Relatório Executivo de Tráfego Pago & Conversão — {req.client_name}",
-        overview=(
-            f"No período {req.period_label}, a operação de tráfego e conversão da {req.client_name} "
-            f"registrou evolução consistente, totalizando {int(total_conv)} conversões rastreadas com "
-            f"ROAS médio de {avg_roas:.1f}x e ganho contínuo de eficiência no custo por clique."
-        ),
+        headline=f"Relatório Explicativo de Performance & Público — {req.client_name}",
+        overview=overview,
         kpi_explanations=kpi_explanations,
         highlights=highlights,
         attention_points=attention_points,
@@ -238,7 +307,7 @@ def _build_local_analysis(req: GenerateReportRequest) -> tuple[ExecutiveAnalysis
         else _build_paid_media_analysis(req)
     )
 
-    if settings.gemini_api_key:
+    if settings.gemini_api_key and req.metrics:
         try:
             from google import genai
 
@@ -249,8 +318,8 @@ def _build_local_analysis(req: GenerateReportRequest) -> tuple[ExecutiveAnalysis
                 else "cliente de Tráfego Pago (Google Ads / Meta Ads) + Site"
             )
             prompt = (
-                f"Gere um parágrafo de resumo executivo didático em português para o {mode_desc}: "
-                f"{req.client_name} ({req.niche}) referente ao período {req.period_label}."
+                f"Reescreva de forma clara, humana e didática (máximo 4 linhas) o resumo executivo para o cliente final ({mode_desc}): "
+                f"{req.client_name} ({req.niche}) referente ao período {req.period_label}. Base factual: {analysis.overview}"
             )
             resp = client.models.generate_content(model=settings.gemini_model, contents=prompt)
             if resp.text and resp.text.strip():
@@ -269,25 +338,25 @@ def _build_pdf_bytes(req: GenerateReportRequest, analysis: ExecutiveAnalysis) ->
     pdf.add_page()
 
     mode_badge = (
-        "Site, SEO Local & GA4 (Sem Midia Paga)"
+        "Site, SEO Local & GA4 (Organico)"
         if analysis.resolved_profile == "website_only"
-        else "Trafego Pago (Ads) & Conversao"
+        else "Trafego Pago, Demografia & Conversao"
     )
 
     # Header Banner
     pdf.set_fill_color(17, 17, 20)
-    pdf.rect(0, 0, 210, 36, "F")
+    pdf.rect(0, 0, 210, 38, "F")
     pdf.set_fill_color(r, g, b)
-    pdf.rect(0, 35, 210, 1.5, "F")
+    pdf.rect(0, 36.5, 210, 1.5, "F")
 
-    pdf.set_xy(14, 8)
-    pdf.set_font("Helvetica", "B", 14)
+    pdf.set_xy(14, 9)
+    pdf.set_font("Helvetica", "B", 13.5)
     pdf.set_text_color(250, 250, 250)
     pdf.cell(0, 8, _latin1_safe(f"{settings.agency_name}  |  {analysis.headline}"), new_x="LMARGIN", new_y="NEXT")
 
     pdf.set_x(14)
     pdf.set_font("Helvetica", "", 9.5)
-    pdf.set_text_color(180, 180, 190)
+    pdf.set_text_color(185, 185, 195)
     pdf.cell(
         0,
         6,
@@ -296,53 +365,149 @@ def _build_pdf_bytes(req: GenerateReportRequest, analysis: ExecutiveAnalysis) ->
         new_y="NEXT",
     )
 
-    pdf.ln(10)
+    pdf.ln(11)
 
-    # Overview Box
-    pdf.set_text_color(25, 25, 30)
-    pdf.set_font("Helvetica", "B", 12)
-    pdf.set_x(pdf.l_margin)
-    pdf.cell(0, 7, _latin1_safe("1. Visao Geral do Periodo"), new_x="LMARGIN", new_y="NEXT")
-    pdf.set_font("Helvetica", "", 10)
-    pdf.set_text_color(60, 60, 68)
-    pdf.multi_cell(0, 5.5, _latin1_safe(analysis.overview), new_x="LMARGIN", new_y="NEXT")
+    def section_title(title: str) -> None:
+        pdf.set_x(pdf.l_margin)
+        pdf.set_font("Helvetica", "B", 11.5)
+        pdf.set_text_color(r, g, b)
+        pdf.cell(0, 7, _latin1_safe(title), new_x="LMARGIN", new_y="NEXT")
+
+    # 1. Overview
+    section_title("1. Resumo Executivo (O Que Aconteceu no Periodo)")
+    pdf.set_font("Helvetica", "", 9.5)
+    pdf.set_text_color(55, 55, 65)
+    pdf.multi_cell(0, 5.2, _latin1_safe(analysis.overview), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
 
-    # Didactic KPI Dictionary
-    pdf.set_text_color(25, 25, 30)
-    pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 7, _latin1_safe("2. Entenda Seus Numeros (Guia Explicativo de Indicadores)"), new_x="LMARGIN", new_y="NEXT")
+    # 2. Explanatory KPI Guide
+    section_title("2. Guia Explicativo dos Resultados (Significado de Cada Numero)")
     for item in analysis.kpi_explanations:
         pdf.set_font("Helvetica", "B", 9.5)
-        pdf.set_text_color(r, g, b)
-        pdf.cell(0, 5.5, _latin1_safe(f"- {item['metric']}"), new_x="LMARGIN", new_y="NEXT")
+        pdf.set_text_color(25, 25, 32)
+        pdf.cell(0, 5.2, _latin1_safe(f"- {item['metric']}"), new_x="LMARGIN", new_y="NEXT")
         pdf.set_font("Helvetica", "", 9)
-        pdf.set_text_color(70, 70, 78)
-        pdf.multi_cell(0, 5, _latin1_safe(f"  O que significa: {item['meaning']}"), new_x="LMARGIN", new_y="NEXT")
+        pdf.set_text_color(75, 75, 85)
+        pdf.multi_cell(0, 4.8, _latin1_safe(f"  Explicacao: {item['meaning']}"), new_x="LMARGIN", new_y="NEXT")
         pdf.ln(1)
-
     pdf.ln(2)
 
-    # Highlights
-    pdf.set_text_color(25, 25, 30)
-    pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 7, _latin1_safe("3. Destaques Positivos da Operacao"), new_x="LMARGIN", new_y="NEXT")
-    pdf.set_font("Helvetica", "", 9.5)
+    # 3. Demographics (Age, Gender, Devices) if present
+    insights = req.ads_insights or {}
+    age_groups = insights.get("age_groups") or []
+    genders = insights.get("genders") or []
+    devices = insights.get("devices") or []
+    keywords = insights.get("keywords") or []
+    search_terms = insights.get("search_terms") or []
+    ga4_pages = insights.get("ga4_pages") or []
+    ga4_channels = insights.get("ga4_channels") or []
+
+    if age_groups or genders or devices:
+        section_title("3. Perfil do Publico (Idade, Genero & Dispositivos)")
+        pdf.set_font("Helvetica", "", 9)
+        pdf.set_text_color(55, 55, 65)
+        if age_groups:
+            pdf.set_font("Helvetica", "B", 9.2)
+            pdf.cell(0, 5, _latin1_safe("- Faixa Etaria (Google Ads):"), new_x="LMARGIN", new_y="NEXT")
+            pdf.set_font("Helvetica", "", 9)
+            for a in age_groups[:7]:
+                pdf.multi_cell(
+                    0,
+                    4.8,
+                    _latin1_safe(
+                        f"  * {a.get('label')}: {a.get('clicks')} cliques ({a.get('share_pct')}%) | {a.get('conversions')} conv. | Gasto {_fmt_brl(float(a.get('spend') or 0))}"
+                    ),
+                    new_x="LMARGIN",
+                    new_y="NEXT",
+                )
+        if genders:
+            pdf.set_font("Helvetica", "B", 9.2)
+            pdf.cell(0, 5, _latin1_safe("- Genero:"), new_x="LMARGIN", new_y="NEXT")
+            pdf.set_font("Helvetica", "", 9)
+            for g_row in genders[:4]:
+                pdf.multi_cell(
+                    0,
+                    4.8,
+                    _latin1_safe(
+                        f"  * {g_row.get('label')}: {g_row.get('clicks')} cliques ({g_row.get('share_pct')}%) | {g_row.get('conversions')} conv."
+                    ),
+                    new_x="LMARGIN",
+                    new_y="NEXT",
+                )
+        if devices:
+            dev_summary = "  |  ".join(
+                f"{d.get('device')}: {d.get('share_pct')}% ({d.get('clicks')} cliques)"
+                for d in devices[:4]
+            )
+            pdf.multi_cell(0, 5, _latin1_safe(f"- Dispositivos: {dev_summary}"), new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(3)
+
+    if keywords or search_terms:
+        section_title("4. Palavras-Chave & Termos Reais Pesquisados no Google")
+        pdf.set_font("Helvetica", "", 9)
+        pdf.set_text_color(55, 55, 65)
+        if keywords:
+            pdf.set_font("Helvetica", "B", 9.2)
+            pdf.cell(0, 5, _latin1_safe("- Principais Palavras-chave:"), new_x="LMARGIN", new_y="NEXT")
+            pdf.set_font("Helvetica", "", 9)
+            for kw in keywords[:8]:
+                pdf.multi_cell(
+                    0,
+                    4.8,
+                    _latin1_safe(
+                        f"  * {kw.get('keyword')} -> {kw.get('clicks')} cliques | CTR {kw.get('ctr')}% | {kw.get('conversions')} conv."
+                    ),
+                    new_x="LMARGIN",
+                    new_y="NEXT",
+                )
+        if search_terms:
+            pdf.set_font("Helvetica", "B", 9.2)
+            pdf.cell(0, 5, _latin1_safe("- Termos Reais Digitados pelos Clientes:"), new_x="LMARGIN", new_y="NEXT")
+            pdf.set_font("Helvetica", "", 9)
+            for st in search_terms[:10]:
+                pdf.multi_cell(
+                    0,
+                    4.8,
+                    _latin1_safe(
+                        f"  * \"{st.get('term')}\" -> {st.get('clicks')} cliques | {st.get('conversions')} conv. | {_fmt_brl(float(st.get('spend') or 0))}"
+                    ),
+                    new_x="LMARGIN",
+                    new_y="NEXT",
+                )
+        pdf.ln(3)
+
+    if ga4_pages or ga4_channels:
+        section_title("5. Comportamento no Site (GA4 - Origens & Paginas)")
+        pdf.set_font("Helvetica", "", 9)
+        pdf.set_text_color(55, 55, 65)
+        for ch in ga4_channels[:6]:
+            pdf.multi_cell(
+                0,
+                4.8,
+                _latin1_safe(f"  * Canal {ch.get('channel')}: {ch.get('sessions')} sessoes ({ch.get('share_pct')}%) | {ch.get('conversions')} conv."),
+                new_x="LMARGIN",
+                new_y="NEXT",
+            )
+        for pg in ga4_pages[:6]:
+            pdf.multi_cell(
+                0,
+                4.8,
+                _latin1_safe(f"  * Pagina {pg.get('page_path')}: {pg.get('views')} views | {pg.get('sessions')} sessoes"),
+                new_x="LMARGIN",
+                new_y="NEXT",
+            )
+        pdf.ln(3)
+
+    # Destaques, Pontos de Atenção e Próximos Passos
+    section_title("Destaques, Pontos de Atencao & Plano do Proximo Ciclo")
+    pdf.set_font("Helvetica", "", 9.2)
     pdf.set_text_color(50, 50, 58)
     for h in analysis.highlights:
-        pdf.multi_cell(0, 5.2, _latin1_safe(f"- {h}"), new_x="LMARGIN", new_y="NEXT")
-    pdf.ln(3)
-
-    # Attention Points & Next Steps
-    pdf.set_text_color(25, 25, 30)
-    pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 7, _latin1_safe("4. Pontos de Atencao & Proximos Passos"), new_x="LMARGIN", new_y="NEXT")
-    pdf.set_font("Helvetica", "", 9.5)
-    pdf.set_text_color(50, 50, 58)
+        pdf.multi_cell(0, 5, _latin1_safe(f"[Destaque] {h}"), new_x="LMARGIN", new_y="NEXT")
     for pt in analysis.attention_points:
-        pdf.multi_cell(0, 5.2, _latin1_safe(f"[Atencao] {pt}"), new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(0, 5, _latin1_safe(f"[Atencao] {pt}"), new_x="LMARGIN", new_y="NEXT")
     for step in analysis.next_steps:
-        pdf.multi_cell(0, 5.2, _latin1_safe(f"[Plano de Acao] {step}"), new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(0, 5, _latin1_safe(f"[Proximo Passo] {step}"), new_x="LMARGIN", new_y="NEXT")
 
     return bytes(pdf.output())
 

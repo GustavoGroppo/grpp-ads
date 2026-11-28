@@ -34,6 +34,8 @@ class MetricsSyncRequest(BaseModel):
     google_ads_id: str = ""
     ga4_property_id: str = ""
     months: int = 6
+    start_date: str = ""
+    end_date: str = ""
 
 
 class GoogleAdsCampaignRow(BaseModel):
@@ -82,12 +84,41 @@ class GoogleAdsDeviceRow(BaseModel):
     share_pct: float = 0.0
 
 
+class GoogleAdsDemographicRow(BaseModel):
+    label: str
+    impressions: int = 0
+    clicks: int = 0
+    spend: float = 0.0
+    conversions: float = 0.0
+    share_pct: float = 0.0
+    ctr: float = 0.0
+    cpl: float = 0.0
+
+
+class Ga4PageRow(BaseModel):
+    page_path: str
+    views: int = 0
+    sessions: int = 0
+    conversions: float = 0.0
+
+
+class Ga4ChannelRow(BaseModel):
+    channel: str
+    sessions: int = 0
+    conversions: float = 0.0
+    share_pct: float = 0.0
+
+
 class GoogleAdsInsights(BaseModel):
     period_note: str = "Últimos 30 dias"
     campaigns: list[GoogleAdsCampaignRow] = []
     keywords: list[GoogleAdsKeywordRow] = []
     search_terms: list[GoogleAdsSearchTermRow] = []
     devices: list[GoogleAdsDeviceRow] = []
+    age_groups: list[GoogleAdsDemographicRow] = []
+    genders: list[GoogleAdsDemographicRow] = []
+    ga4_pages: list[Ga4PageRow] = []
+    ga4_channels: list[Ga4ChannelRow] = []
 
 
 class MetricsSyncResponse(BaseModel):
@@ -95,6 +126,7 @@ class MetricsSyncResponse(BaseModel):
     google_ads_synced: bool = False
     ga4_synced: bool = False
     snapshots: list[SyncedMetricRow] = []
+    daily_snapshots: list[SyncedMetricRow] = []
     ads_insights: GoogleAdsInsights | None = None
     warnings: list[str] = []
     error: str = ""
@@ -111,6 +143,13 @@ def _month_label_from_yyyy_mm(yyyy_mm: str) -> str:
     return yyyy_mm
 
 
+def _day_label_from_yyyy_mm_dd(yyyy_mm_dd: str) -> str:
+    parts = yyyy_mm_dd.split("-")
+    if len(parts) == 3:
+        return f"{parts[2]}/{parts[1]}"
+    return yyyy_mm_dd
+
+
 def _date_range_last_n_months(months: int) -> tuple[str, str]:
     months = max(1, min(months, 24))
     today = datetime.date.today()
@@ -121,6 +160,20 @@ def _date_range_last_n_months(months: int) -> tuple[str, str]:
         y -= 1
     start = datetime.date(y, m, 1)
     return start.isoformat(), today.isoformat()
+
+
+def _resolve_date_range(months: int, start_date: str = "", end_date: str = "") -> tuple[str, str]:
+    s = (start_date or "").strip()
+    e = (end_date or "").strip()
+    if len(s) == 10 and len(e) == 10:
+        try:
+            ds = datetime.date.fromisoformat(s)
+            de = datetime.date.fromisoformat(e)
+            if ds <= de:
+                return ds.isoformat(), de.isoformat()
+        except ValueError:
+            pass
+    return _date_range_last_n_months(months)
 
 
 def _resolve_ga4_credentials_info() -> dict[str, Any] | None:
@@ -306,17 +359,19 @@ def _post_with_retry(
 async def fetch_ga4_monthly_metrics(
     property_id: str,
     months: int = 6,
+    start_date: str = "",
+    end_date: str = "",
 ) -> dict[str, dict[str, int]]:
     clean_prop = "".join(ch for ch in (property_id or "") if ch.isdigit())
     if not clean_prop:
         raise ValueError("GA4 Property ID inválido (informe apenas os números na ficha do cliente).")
 
     token = await asyncio.to_thread(_get_ga4_access_token_sync)
-    start_date, end_date = _date_range_last_n_months(months)
+    s_date, e_date = _resolve_date_range(months, start_date, end_date)
 
     url = f"https://analyticsdata.googleapis.com/v1beta/properties/{clean_prop}:runReport"
     payload = {
-        "dateRanges": [{"startDate": start_date, "endDate": end_date}],
+        "dateRanges": [{"startDate": s_date, "endDate": e_date}],
         "dimensions": [{"name": "yearMonth"}],
         "metrics": [{"name": "sessions"}, {"name": "conversions"}],
         "orderBys": [{"dimension": {"dimensionName": "yearMonth"}}],
@@ -347,6 +402,130 @@ async def fetch_ga4_monthly_metrics(
         convs = int(round(float(mets[1].get("value") or 0))) if len(mets) > 1 else 0
         monthly[period_start] = {"sessions": sessions, "conversions": convs}
     return monthly
+
+
+async def fetch_ga4_daily_metrics(
+    property_id: str,
+    start_date: str,
+    end_date: str,
+) -> dict[str, dict[str, int]]:
+    clean_prop = "".join(ch for ch in (property_id or "") if ch.isdigit())
+    if not clean_prop:
+        return {}
+
+    token = await asyncio.to_thread(_get_ga4_access_token_sync)
+    url = f"https://analyticsdata.googleapis.com/v1beta/properties/{clean_prop}:runReport"
+    payload = {
+        "dateRanges": [{"startDate": start_date, "endDate": end_date}],
+        "dimensions": [{"name": "date"}],
+        "metrics": [{"name": "sessions"}, {"name": "conversions"}],
+        "orderBys": [{"dimension": {"dimensionName": "date"}}],
+        "limit": 400,
+    }
+    resp = await asyncio.to_thread(
+        _post_with_retry,
+        url,
+        {"Authorization": f"Bearer {token}"},
+        payload,
+        20.0,
+    )
+    if resp.status_code != 200:
+        return {}
+    data = resp.json()
+    daily: dict[str, dict[str, int]] = {}
+    for row in data.get("rows") or []:
+        dims = row.get("dimensionValues") or []
+        mets = row.get("metricValues") or []
+        if not dims:
+            continue
+        d_raw = str(dims[0].get("value") or "").strip()  # YYYYMMDD
+        if len(d_raw) != 8 or not d_raw.isdigit():
+            continue
+        iso = f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}"
+        sessions = int(float(mets[0].get("value") or 0)) if len(mets) > 0 else 0
+        convs = int(round(float(mets[1].get("value") or 0))) if len(mets) > 1 else 0
+        daily[iso] = {"sessions": sessions, "conversions": convs}
+    return daily
+
+
+async def fetch_ga4_insights(
+    property_id: str,
+    start_date: str,
+    end_date: str,
+) -> tuple[list[Ga4PageRow], list[Ga4ChannelRow]]:
+    clean_prop = "".join(ch for ch in (property_id or "") if ch.isdigit())
+    if not clean_prop:
+        return [], []
+
+    token = await asyncio.to_thread(_get_ga4_access_token_sync)
+    url = f"https://analyticsdata.googleapis.com/v1beta/properties/{clean_prop}:runReport"
+    headers = {"Authorization": f"Bearer {token}"}
+
+    pages_payload = {
+        "dateRanges": [{"startDate": start_date, "endDate": end_date}],
+        "dimensions": [{"name": "pagePath"}],
+        "metrics": [
+            {"name": "screenPageViews"},
+            {"name": "sessions"},
+            {"name": "conversions"},
+        ],
+        "orderBys": [{"metric": {"metricName": "sessions"}, "desc": True}],
+        "limit": 15,
+    }
+    channels_payload = {
+        "dateRanges": [{"startDate": start_date, "endDate": end_date}],
+        "dimensions": [{"name": "sessionDefaultChannelGroup"}],
+        "metrics": [{"name": "sessions"}, {"name": "conversions"}],
+        "orderBys": [{"metric": {"metricName": "sessions"}, "desc": True}],
+        "limit": 10,
+    }
+
+    p_res, c_res = await asyncio.gather(
+        asyncio.to_thread(_post_with_retry, url, headers, pages_payload, 20.0),
+        asyncio.to_thread(_post_with_retry, url, headers, channels_payload, 20.0),
+        return_exceptions=True,
+    )
+
+    pages: list[Ga4PageRow] = []
+    if not isinstance(p_res, Exception) and p_res.status_code == 200:
+        for row in p_res.json().get("rows") or []:
+            dims = row.get("dimensionValues") or []
+            mets = row.get("metricValues") or []
+            if not dims:
+                continue
+            pages.append(
+                Ga4PageRow(
+                    page_path=str(dims[0].get("value") or "/"),
+                    views=int(float(mets[0].get("value") or 0)) if len(mets) > 0 else 0,
+                    sessions=int(float(mets[1].get("value") or 0)) if len(mets) > 1 else 0,
+                    conversions=round(float(mets[2].get("value") or 0), 1) if len(mets) > 2 else 0.0,
+                )
+            )
+
+    channels: list[Ga4ChannelRow] = []
+    if not isinstance(c_res, Exception) and c_res.status_code == 200:
+        raw_channels = c_res.json().get("rows") or []
+        tot_sess = sum(
+            int(float((r.get("metricValues") or [{}])[0].get("value") or 0))
+            for r in raw_channels
+        )
+        for row in raw_channels:
+            dims = row.get("dimensionValues") or []
+            mets = row.get("metricValues") or []
+            if not dims:
+                continue
+            sess = int(float(mets[0].get("value") or 0)) if len(mets) > 0 else 0
+            convs = round(float(mets[1].get("value") or 0), 1) if len(mets) > 1 else 0.0
+            channels.append(
+                Ga4ChannelRow(
+                    channel=str(dims[0].get("value") or "Outros"),
+                    sessions=sess,
+                    conversions=convs,
+                    share_pct=round((sess / tot_sess) * 100, 1) if tot_sess > 0 else 0.0,
+                )
+            )
+
+    return pages, channels
 
 
 def _build_google_ads_headers(token: str) -> dict[str, str]:
@@ -401,19 +580,21 @@ async def _run_google_ads_gaql(
 async def fetch_google_ads_monthly_metrics(
     customer_id: str,
     months: int = 6,
+    start_date: str = "",
+    end_date: str = "",
 ) -> dict[str, dict[str, float | int]]:
     clean_cid = "".join(ch for ch in (customer_id or "") if ch.isdigit())
     if not clean_cid:
         raise ValueError("ID Google Ads do cliente inválido (ex: 123-456-7890).")
 
     token = await asyncio.to_thread(_get_google_ads_access_token_sync)
-    start_date, end_date = _date_range_last_n_months(months)
+    s_date, e_date = _resolve_date_range(months, start_date, end_date)
 
     gaql = (
         "SELECT segments.month, metrics.cost_micros, metrics.impressions, "
         "metrics.clicks, metrics.conversions, metrics.conversions_value "
         "FROM customer "
-        f"WHERE segments.date BETWEEN '{start_date}' AND '{end_date}' "
+        f"WHERE segments.date BETWEEN '{s_date}' AND '{e_date}' "
         "ORDER BY segments.month ASC"
     )
     headers = _build_google_ads_headers(token)
@@ -446,7 +627,76 @@ async def fetch_google_ads_monthly_metrics(
     return monthly
 
 
-async def fetch_google_ads_insights(customer_id: str) -> GoogleAdsInsights:
+async def fetch_google_ads_daily_metrics(
+    customer_id: str,
+    start_date: str,
+    end_date: str,
+) -> dict[str, dict[str, float | int]]:
+    clean_cid = "".join(ch for ch in (customer_id or "") if ch.isdigit())
+    if not clean_cid:
+        return {}
+
+    token = await asyncio.to_thread(_get_google_ads_access_token_sync)
+    headers = _build_google_ads_headers(token)
+    gaql = (
+        "SELECT segments.date, metrics.cost_micros, metrics.impressions, "
+        "metrics.clicks, metrics.conversions, metrics.conversions_value "
+        "FROM customer "
+        f"WHERE segments.date BETWEEN '{start_date}' AND '{end_date}' "
+        "ORDER BY segments.date ASC"
+    )
+    try:
+        rows = await _run_google_ads_gaql(clean_cid, headers, gaql)
+    except Exception:
+        return {}
+
+    daily: dict[str, dict[str, float | int]] = {}
+    for row in rows:
+        seg = row.get("segments") or {}
+        met = row.get("metrics") or {}
+        d_str = str(seg.get("date") or "").strip()
+        if len(d_str) != 10:
+            continue
+        spend = round(float(met.get("costMicros") or 0) / 1_000_000.0, 2)
+        impressions = int(float(met.get("impressions") or 0))
+        clicks = int(float(met.get("clicks") or 0))
+        conversions = int(round(float(met.get("conversions") or 0)))
+        conv_val = float(met.get("conversionsValue") or 0)
+        cpc = round(spend / clicks, 2) if clicks > 0 else 0.0
+        roas = round(conv_val / spend, 2) if spend > 0 and conv_val > 0 else 0.0
+        daily[d_str] = {
+            "spend": spend,
+            "impressions": impressions,
+            "clicks": clicks,
+            "conversions": conversions,
+            "cpc": cpc,
+            "roas": roas,
+        }
+    return daily
+
+
+AGE_LABELS = {
+    "AGE_RANGE_18_24": "18-24 anos",
+    "AGE_RANGE_25_34": "25-34 anos",
+    "AGE_RANGE_35_44": "35-44 anos",
+    "AGE_RANGE_45_54": "45-54 anos",
+    "AGE_RANGE_55_64": "55-64 anos",
+    "AGE_RANGE_65_UP": "65+ anos",
+    "AGE_RANGE_UNDETERMINED": "Não identificado",
+}
+
+GENDER_LABELS = {
+    "MALE": "Masculino",
+    "FEMALE": "Feminino",
+    "UNDETERMINED": "Não identificado",
+}
+
+
+async def fetch_google_ads_insights(
+    customer_id: str,
+    start_date: str = "",
+    end_date: str = "",
+) -> GoogleAdsInsights:
     clean_cid = "".join(ch for ch in (customer_id or "") if ch.isdigit())
     if not clean_cid:
         return GoogleAdsInsights()
@@ -454,41 +704,67 @@ async def fetch_google_ads_insights(customer_id: str) -> GoogleAdsInsights:
     token = await asyncio.to_thread(_get_google_ads_access_token_sync)
     headers = _build_google_ads_headers(token)
 
+    has_custom = len(start_date) == 10 and len(end_date) == 10
+    date_filter = (
+        f"segments.date BETWEEN '{start_date}' AND '{end_date}'"
+        if has_custom
+        else "segments.date DURING LAST_30_DAYS"
+    )
+    period_note = (
+        f"{_day_label_from_yyyy_mm_dd(start_date)} a {_day_label_from_yyyy_mm_dd(end_date)}"
+        if has_custom
+        else "Últimos 30 dias"
+    )
+
     q_campaigns = (
         "SELECT campaign.name, campaign.status, campaign.advertising_channel_type, "
         "metrics.impressions, metrics.clicks, metrics.cost_micros, "
         "metrics.conversions, metrics.conversions_value, metrics.ctr, "
         "metrics.search_impression_share "
         "FROM campaign "
-        "WHERE segments.date DURING LAST_30_DAYS AND metrics.impressions > 0 "
+        f"WHERE {date_filter} AND metrics.impressions > 0 "
         "ORDER BY metrics.cost_micros DESC LIMIT 20"
     )
     q_terms = (
         "SELECT search_term_view.search_term, campaign.name, "
         "metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions "
         "FROM search_term_view "
-        "WHERE segments.date DURING LAST_30_DAYS AND metrics.clicks > 0 "
-        "ORDER BY metrics.clicks DESC LIMIT 25"
+        f"WHERE {date_filter} AND metrics.clicks > 0 "
+        "ORDER BY metrics.clicks DESC LIMIT 30"
     )
     q_keywords = (
         "SELECT ad_group_criterion.keyword.text, ad_group_criterion.keyword.match_type, "
         "campaign.name, metrics.impressions, metrics.clicks, metrics.cost_micros, metrics.conversions "
         "FROM keyword_view "
-        "WHERE segments.date DURING LAST_30_DAYS AND metrics.clicks > 0 "
-        "ORDER BY metrics.cost_micros DESC LIMIT 25"
+        f"WHERE {date_filter} AND metrics.clicks > 0 "
+        "ORDER BY metrics.cost_micros DESC LIMIT 30"
     )
     q_devices = (
         "SELECT segments.device, metrics.impressions, metrics.clicks, "
         "metrics.cost_micros, metrics.conversions "
         "FROM customer "
-        "WHERE segments.date DURING LAST_30_DAYS AND metrics.impressions > 0"
+        f"WHERE {date_filter} AND metrics.impressions > 0"
+    )
+    q_age = (
+        "SELECT ad_group_criterion.age_range.type, metrics.impressions, metrics.clicks, "
+        "metrics.cost_micros, metrics.conversions "
+        "FROM age_range_view "
+        f"WHERE {date_filter} AND metrics.impressions > 0"
+    )
+    q_gender = (
+        "SELECT ad_group_criterion.gender.type, metrics.impressions, metrics.clicks, "
+        "metrics.cost_micros, metrics.conversions "
+        "FROM gender_view "
+        f"WHERE {date_filter} AND metrics.impressions > 0"
     )
 
-    camp_res, term_res, kw_res, dev_res = await asyncio.gather(
+    camp_res, term_res, kw_res, dev_res, age_res, gen_res = await asyncio.gather(
         _run_google_ads_gaql(clean_cid, headers, q_campaigns),
         _run_google_ads_gaql(clean_cid, headers, q_terms),
         _run_google_ads_gaql(clean_cid, headers, q_keywords),
         _run_google_ads_gaql(clean_cid, headers, q_devices),
+        _run_google_ads_gaql(clean_cid, headers, q_age),
+        _run_google_ads_gaql(clean_cid, headers, q_gender),
         return_exceptions=True,
     )
 
@@ -592,12 +868,65 @@ async def fetch_google_ads_insights(customer_id: str) -> GoogleAdsInsights:
             )
         devices.sort(key=lambda d: d.clicks, reverse=True)
 
+    def _aggregate_demographic(
+        raw_rows: Any,
+        extractor,
+        labels_map: dict[str, str],
+    ) -> list[GoogleAdsDemographicRow]:
+        if not isinstance(raw_rows, list):
+            return []
+        buckets: dict[str, dict[str, float]] = {}
+        for r in raw_rows:
+            raw_key = str(extractor(r) or "UNDETERMINED")
+            label = labels_map.get(raw_key, raw_key)
+            m = r.get("metrics") or {}
+            b = buckets.setdefault(label, {"imp": 0.0, "clk": 0.0, "spend": 0.0, "conv": 0.0})
+            b["imp"] += float(m.get("impressions") or 0)
+            b["clk"] += float(m.get("clicks") or 0)
+            b["spend"] += float(m.get("costMicros") or 0) / 1_000_000.0
+            b["conv"] += float(m.get("conversions") or 0)
+
+        tot_clk = sum(v["clk"] for v in buckets.values())
+        rows_out: list[GoogleAdsDemographicRow] = []
+        for lbl, b in buckets.items():
+            imp = int(b["imp"])
+            clk = int(b["clk"])
+            sp = round(b["spend"], 2)
+            conv = round(b["conv"], 1)
+            rows_out.append(
+                GoogleAdsDemographicRow(
+                    label=lbl,
+                    impressions=imp,
+                    clicks=clk,
+                    spend=sp,
+                    conversions=conv,
+                    share_pct=round((clk / tot_clk) * 100, 1) if tot_clk > 0 else 0.0,
+                    ctr=round((clk / imp) * 100, 2) if imp > 0 else 0.0,
+                    cpl=round(sp / conv, 2) if conv > 0 else 0.0,
+                )
+            )
+        rows_out.sort(key=lambda x: x.clicks, reverse=True)
+        return rows_out
+
+    age_groups = _aggregate_demographic(
+        age_res,
+        lambda r: ((r.get("adGroupCriterion") or {}).get("ageRange") or {}).get("type"),
+        AGE_LABELS,
+    )
+    genders = _aggregate_demographic(
+        gen_res,
+        lambda r: ((r.get("adGroupCriterion") or {}).get("gender") or {}).get("type"),
+        GENDER_LABELS,
+    )
+
     return GoogleAdsInsights(
-        period_note="Últimos 30 dias",
+        period_note=period_note,
         campaigns=campaigns,
         keywords=keywords,
         search_terms=search_terms,
         devices=devices,
+        age_groups=age_groups,
+        genders=genders,
     )
 
 
@@ -605,7 +934,11 @@ async def sync_client_ads_and_ga4(req: MetricsSyncRequest) -> MetricsSyncRespons
     warnings: list[str] = []
     ads_data: dict[str, dict[str, float | int]] = {}
     ga4_data: dict[str, dict[str, int]] = {}
+    ads_daily_data: dict[str, dict[str, float | int]] = {}
+    ga4_daily_data: dict[str, dict[str, int]] = {}
     ads_insights: GoogleAdsInsights | None = None
+    ga4_pages: list[Ga4PageRow] = []
+    ga4_channels: list[Ga4ChannelRow] = []
     ads_synced = False
     ga4_synced = False
 
@@ -626,12 +959,26 @@ async def sync_client_ads_and_ga4(req: MetricsSyncRequest) -> MetricsSyncRespons
     if has_ga4_id and not ga4_ready:
         warnings.append("JSON da Service Account do GA4 não configurado em Conexões & .env.")
 
+    # Intervalo diário e de Raio-X: usa start_date/end_date se informado; senão últimos 90 dias (dia a dia) e últimos 30 dias (Raio-X)
+    has_custom_range = len((req.start_date or "").strip()) == 10 and len((req.end_date or "").strip()) == 10
+    if has_custom_range:
+        daily_start, daily_end = _resolve_date_range(req.months, req.start_date, req.end_date)
+        insights_start, insights_end = daily_start, daily_end
+    else:
+        today = datetime.date.today()
+        daily_start = (today - datetime.timedelta(days=89)).isoformat()
+        daily_end = today.isoformat()
+        insights_start, insights_end = "", ""
+
     tasks: list[tuple[str, Any]] = []
     if has_ads_id and ads_ready:
         tasks.append(("ads", fetch_google_ads_monthly_metrics(req.google_ads_id, req.months)))
-        tasks.append(("ads_insights", fetch_google_ads_insights(req.google_ads_id)))
+        tasks.append(("ads_daily", fetch_google_ads_daily_metrics(req.google_ads_id, daily_start, daily_end)))
+        tasks.append(("ads_insights", fetch_google_ads_insights(req.google_ads_id, insights_start, insights_end)))
     if has_ga4_id and ga4_ready:
         tasks.append(("ga4", fetch_ga4_monthly_metrics(req.ga4_property_id, req.months)))
+        tasks.append(("ga4_daily", fetch_ga4_daily_metrics(req.ga4_property_id, daily_start, daily_end)))
+        tasks.append(("ga4_insights", fetch_ga4_insights(req.ga4_property_id, insights_start or daily_start, insights_end or daily_end)))
 
     if not tasks:
         return MetricsSyncResponse(
@@ -643,16 +990,22 @@ async def sync_client_ads_and_ga4(req: MetricsSyncRequest) -> MetricsSyncRespons
     results = await asyncio.gather(*(t[1] for t in tasks), return_exceptions=True)
     for (kind, _), res in zip(tasks, results):
         if isinstance(res, Exception):
-            if kind != "ads_insights":
+            if kind in ("ads", "ga4"):
                 warnings.append(f"Falha ao consultar {kind.upper()}: {res}")
         elif kind == "ads":
             ads_data = res
             ads_synced = True
+        elif kind == "ads_daily":
+            ads_daily_data = res
         elif kind == "ads_insights":
             ads_insights = res
         elif kind == "ga4":
             ga4_data = res
             ga4_synced = True
+        elif kind == "ga4_daily":
+            ga4_daily_data = res
+        elif kind == "ga4_insights":
+            ga4_pages, ga4_channels = res
 
     if not ads_synced and not ga4_synced:
         return MetricsSyncResponse(
@@ -661,8 +1014,18 @@ async def sync_client_ads_and_ga4(req: MetricsSyncRequest) -> MetricsSyncRespons
             error=" | ".join(warnings) or "Nenhuma métrica retornada pelas APIs.",
         )
 
-    snapshots: list[SyncedMetricRow] = []
+    if ads_insights is None:
+        ads_insights = GoogleAdsInsights(
+            period_note=(
+                f"{_day_label_from_yyyy_mm_dd(daily_start)} a {_day_label_from_yyyy_mm_dd(daily_end)}"
+                if has_custom_range
+                else "Últimos 30 dias"
+            )
+        )
+    ads_insights.ga4_pages = ga4_pages
+    ads_insights.ga4_channels = ga4_channels
 
+    snapshots: list[SyncedMetricRow] = []
     for period_start in sorted(ads_data.keys()):
         ads_row = ads_data[period_start]
         snapshots.append(
@@ -699,11 +1062,49 @@ async def sync_client_ads_and_ga4(req: MetricsSyncRequest) -> MetricsSyncRespons
             )
         )
 
+    daily_snapshots: list[SyncedMetricRow] = []
+    for d_str in sorted(ads_daily_data.keys()):
+        d_row = ads_daily_data[d_str]
+        daily_snapshots.append(
+            SyncedMetricRow(
+                period_start=d_str,
+                period_end=d_str,
+                period_label=_day_label_from_yyyy_mm_dd(d_str),
+                source="google_ads",
+                spend=float(d_row.get("spend", 0.0)),
+                impressions=int(d_row.get("impressions", 0)),
+                clicks=int(d_row.get("clicks", 0)),
+                conversions=int(d_row.get("conversions", 0)),
+                cpc=float(d_row.get("cpc", 0.0)),
+                roas=float(d_row.get("roas", 0.0)),
+                sessions=0,
+            )
+        )
+
+    for d_str in sorted(ga4_daily_data.keys()):
+        d_row = ga4_daily_data[d_str]
+        daily_snapshots.append(
+            SyncedMetricRow(
+                period_start=d_str,
+                period_end=d_str,
+                period_label=_day_label_from_yyyy_mm_dd(d_str),
+                source="ga4",
+                spend=0.0,
+                impressions=0,
+                clicks=0,
+                conversions=int(d_row.get("conversions", 0)),
+                cpc=0.0,
+                roas=0.0,
+                sessions=int(d_row.get("sessions", 0)),
+            )
+        )
+
     return MetricsSyncResponse(
         ok=True,
         google_ads_synced=ads_synced,
         ga4_synced=ga4_synced,
         snapshots=snapshots,
+        daily_snapshots=daily_snapshots,
         ads_insights=ads_insights,
         warnings=warnings,
     )

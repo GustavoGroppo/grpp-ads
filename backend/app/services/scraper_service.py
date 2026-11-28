@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import re
 import httpx
 from bs4 import BeautifulSoup
@@ -9,6 +10,9 @@ from app.core.config import settings
 from app.services.places_service import search_local_businesses
 
 HEX_COLOR_RE = re.compile(r"#(?:[0-9a-fA-F]{6})\b")
+EMAIL_RE = re.compile(r"[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}")
+IG_RE = re.compile(r"https?://(?:www\.)?instagram\.com/([a-zA-Z0-9._]+)", re.I)
+WA_PHONE_RE = re.compile(r"(?:wa\.me/|api\.whatsapp\.com/send\?phone=)(\d{10,14})")
 
 NICHE_DEFAULT_PALETTES: dict[str, dict[str, str]] = {
     "odonto": {"primary": "#0ea5e9", "secondary": "#0f172a", "accent": "#38bdf8"},
@@ -29,6 +33,10 @@ class SiteAuditReport(BaseModel):
     has_whatsapp_cta: bool = False
     has_google_tag: bool = False
     has_meta_pixel: bool = False
+    has_mobile_viewport: bool = False
+    instagram_handle: str = ""
+    extracted_email: str = ""
+    extracted_phone: str = ""
     detected_colors: dict[str, str]
     opportunity_score: int
     issues: list[str]
@@ -116,9 +124,9 @@ async def audit_company_website(website_url: str, niche: str = "") -> SiteAuditR
 
     try:
         async with httpx.AsyncClient(
-            timeout=6.0,
+            timeout=5.0,
             follow_redirects=True,
-            headers={"User-Agent": "Mozilla/5.0 (compatible; AgencyOSAuditor/1.0)"},
+            headers={"User-Agent": "Mozilla/5.0 (compatible; AgencyOSAuditor/1.2)"},
         ) as client:
             resp = await client.get(clean_url)
             html = resp.text or ""
@@ -146,11 +154,31 @@ async def audit_company_website(website_url: str, niche: str = "") -> SiteAuditR
     if desc_tag and desc_tag.get("content"):
         meta_desc = str(desc_tag.get("content")).strip()
 
+    has_viewport = bool(soup.find("meta", attrs={"name": re.compile(r"^viewport$", re.I)}))
     theme_tag = soup.find("meta", attrs={"name": re.compile(r"^theme-color$", re.I)})
     if theme_tag and theme_tag.get("content"):
         m = HEX_COLOR_RE.search(str(theme_tag.get("content")))
         if m:
             palette["primary"] = m.group(0)
+
+    # Extração de contatos diretamente do site (Instagram, E-mail e WhatsApp)
+    ig_match = IG_RE.search(html)
+    ig_handle = ""
+    if ig_match:
+        cand_ig = ig_match.group(1).strip("/")
+        if cand_ig.lower() not in {"p", "reel", "reels", "stories", "explore", "accounts"}:
+            ig_handle = f"@{cand_ig}"
+
+    emails_found = [
+        em for em in EMAIL_RE.findall(html)
+        if not em.lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".svg", ".css", ".js"))
+        and "wixpress" not in em.lower()
+        and "sentry" not in em.lower()
+    ]
+    extracted_email = emails_found[0] if emails_found else ""
+
+    wa_match = WA_PHONE_RE.search(html)
+    extracted_phone = wa_match.group(1) if wa_match else ""
 
     lower_html = html.lower()
     has_whatsapp = any(
@@ -178,10 +206,14 @@ async def audit_company_website(website_url: str, niche: str = "") -> SiteAuditR
         issues.append("Sem Meta Pixel instalado (perde público de remarketing no Instagram)")
         hooks.append("Configurar Meta Pixel e API de Conversões para anúncios no Instagram")
         score += 15
+    if not has_viewport:
+        issues.append("Site não adaptado para celular (sem tag mobile viewport)")
+        hooks.append("Recriar Landing Page 100% responsiva (Mobile-First)")
+        score += 12
     if not meta_desc:
         issues.append("SEO local incompleto (sem meta description para o Google)")
         hooks.append("Otimizar SEO local para ranquear nas buscas da cidade")
-        score += 10
+        score += 8
 
     if not issues:
         issues.append("Site institucional genérico sem foco em conversão de tráfego pago")
@@ -196,6 +228,10 @@ async def audit_company_website(website_url: str, niche: str = "") -> SiteAuditR
         has_whatsapp_cta=has_whatsapp,
         has_google_tag=has_google_tag,
         has_meta_pixel=has_meta_pixel,
+        has_mobile_viewport=has_viewport,
+        instagram_handle=ig_handle,
+        extracted_email=extracted_email,
+        extracted_phone=extracted_phone,
         detected_colors=palette,
         opportunity_score=min(98, score),
         issues=issues,
@@ -205,66 +241,41 @@ async def audit_company_website(website_url: str, niche: str = "") -> SiteAuditR
 
 async def discover_and_audit_businesses(niche: str, city: str) -> AuditedDiscoveryResponse:
     places_resp = await search_local_businesses(niche, city)
-    audited_results: list[AuditedProspectCandidate] = []
+    sem = asyncio.Semaphore(8)
 
-    for candidate in places_resp.results:
+    async def _audit_candidate(candidate) -> AuditedProspectCandidate:
         if places_resp.is_mock:
-            # Em modo mock, evita chamadas externas desnecessárias e gera auditoria realista instantânea
             palette = _pick_palette_for_niche(candidate.niche)
-            if not candidate.website_url:
-                audit = SiteAuditReport(
-                    has_website=False,
-                    detected_colors=palette,
-                    opportunity_score=95,
-                    issues=[
-                        "Sem site próprio cadastrado no Google Meu Negócio",
-                        "Sem Landing Page para converter cliques em WhatsApp",
-                        "Sem Google Tag (GA4) e sem Meta Pixel",
-                    ],
-                    pitch_hooks=[
-                        "Entregar site/landing page com a identidade visual da empresa",
-                        "Integrar botão de WhatsApp + agendamento rápido",
-                        "Instalar Pixel e Google Tag para campanhas locais",
-                    ],
-                )
-            else:
-                audit = SiteAuditReport(
-                    has_website=True,
-                    is_https=True,
-                    reachable=True,
-                    detected_colors=palette,
-                    has_whatsapp_cta=True,
-                    has_google_tag=False,
-                    has_meta_pixel=False,
-                    opportunity_score=78,
-                    issues=[
-                        "Site sem Meta Pixel instalado (não faz remarketing no Instagram)",
-                        "Sem Google Tag configurada para medir conversões",
-                        "Layout institucional antigo sem dobra de prova social",
-                    ],
-                    pitch_hooks=[
-                        "Modernizar layout mantendo as cores da marca",
-                        "Configurar rastreamento GA4 + Meta Pixel + eventos de WhatsApp",
-                    ],
-                )
-        else:
-            audit = await audit_company_website(candidate.website_url, candidate.niche)
-
-        combined_opps = list(dict.fromkeys([*candidate.opportunities, *audit.issues[:2]]))
-        audited_results.append(
-            AuditedProspectCandidate(
-                company_name=candidate.company_name,
-                niche=candidate.niche,
-                city=candidate.city,
-                phone=candidate.phone,
-                website_url=candidate.website_url,
-                google_rating=candidate.google_rating,
-                reviews_count=candidate.reviews_count,
-                opportunities=combined_opps,
-                audit=audit,
+            audit = SiteAuditReport(
+                has_website=bool(candidate.website_url),
+                is_https=candidate.website_url.startswith("https://"),
+                reachable=bool(candidate.website_url),
+                detected_colors=palette,
+                opportunity_score=95 if not candidate.website_url else 78,
+                issues=["Sem site próprio cadastrado" if not candidate.website_url else "Sem Meta Pixel/GA4"],
+                pitch_hooks=["Criar Landing Page de alta conversão"],
             )
+        else:
+            async with sem:
+                audit = await audit_company_website(candidate.website_url, candidate.niche)
+
+        phone_final = candidate.phone or audit.extracted_phone
+        combined_opps = list(dict.fromkeys([*candidate.opportunities, *audit.issues[:2]]))
+        return AuditedProspectCandidate(
+            company_name=candidate.company_name,
+            niche=candidate.niche,
+            city=candidate.city,
+            phone=phone_final,
+            website_url=candidate.website_url,
+            google_rating=candidate.google_rating,
+            reviews_count=candidate.reviews_count,
+            opportunities=combined_opps,
+            audit=audit,
         )
 
+    audited_results = list(
+        await asyncio.gather(*(_audit_candidate(c) for c in places_resp.results))
+    )
     audited_results.sort(key=lambda item: item.audit.opportunity_score, reverse=True)
     return AuditedDiscoveryResponse(
         is_mock=places_resp.is_mock,

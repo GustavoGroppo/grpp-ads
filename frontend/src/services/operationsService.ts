@@ -430,11 +430,13 @@ export const operationsService = {
     }
 
     const active = new Set(payload.services)
-    const totalSetup =
+    const grossSetup =
       (active.has('landing_page') ? payload.setup_lp : 0) +
       (active.has('google_ads') ? payload.setup_ads : 0) +
       (active.has('gbp') ? payload.setup_gbp : 0) +
       (active.has('automation') ? payload.setup_automation : 0)
+    const discountPct = Math.max(0, Math.min(90, payload.setup_discount_pct ?? 0))
+    const totalSetup = Math.max(0, grossSetup * (1 - discountPct / 100))
 
     const totalMonthly =
       (active.has('google_ads') ? payload.monthly_ads_fee : 0) +
@@ -442,10 +444,19 @@ export const operationsService = {
       (active.has('gbp') ? payload.monthly_gbp_fee : 0) +
       (active.has('automation') ? payload.monthly_automation_fee : 0)
 
+    const provider = payload.hosting_provider || 'Hostinger'
+    const portfolioStr =
+      payload.portfolio_sites && payload.portfolio_sites.length > 0
+        ? `\n\n🌐 *Sites ativos desenvolvidos:*\n${payload.portfolio_sites
+            .slice(0, 5)
+            .map((s) => `• ${s.name}: ${s.website_url}`)
+            .join('\n')}`
+        : ''
+
     const summary =
       payload.mode === 'presentation'
-        ? `Olá! Preparei a *Apresentação Técnica de Escopo* para a *${payload.client_name}* detalhando Landing Page, Google Ads, Google Meu Negócio e projeção de contatos antes de definirmos o investimento.`
-        : `Olá! Segue a *Proposta Comercial Detalhada* para a *${payload.client_name}*:\n• Setup Único: R$ ${totalSetup.toLocaleString('pt-BR')}\n• Mensalidade Agência: R$ ${totalMonthly.toLocaleString('pt-BR')}/mês\n• Verba Google Ads (direto ao Google): R$ ${payload.ad_spend_budget.toLocaleString('pt-BR')}/mês`
+        ? `Olá! Preparei a *Apresentação Técnica de Escopo* para a *${payload.client_name}* detalhando Landing Page (CRO, WhatsApp, GA4/Pixel), domínio/hospedagem na *${provider}* e projeção de contatos.${portfolioStr}`
+        : `Olá! Segue a *Proposta Comercial Detalhada* para a *${payload.client_name}*:\n• Setup Único: R$ ${totalSetup.toLocaleString('pt-BR')}\n• Mensalidade Agência: R$ ${totalMonthly.toLocaleString('pt-BR')}/mês\n• Domínio/Hospedagem (${provider}): R$ ${payload.domain_yearly_cost.toLocaleString('pt-BR')}/ano${portfolioStr}`
 
     return {
       mode: payload.mode,

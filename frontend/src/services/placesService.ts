@@ -256,7 +256,7 @@ export const placesService = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ niche, city }),
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(35000),
       })
 
       if (!response.ok) {

@@ -3,6 +3,7 @@ import type {
   Client,
   ClientReport,
   ExecutiveReportAnalysis,
+  GoogleAdsInsights,
   MetricSnapshot,
   ReportProfile,
 } from '../types/agency'
@@ -225,6 +226,11 @@ export const reportsService = {
     periodLabel: string,
     metrics: MetricSnapshot[],
     reportProfile: ReportProfile = 'auto',
+    options?: {
+      startDate?: string
+      endDate?: string
+      adsInsights?: GoogleAdsInsights | null
+    },
   ): Promise<ClientReport> {
     let analysis = buildDidacticAnalysis(
       client,
@@ -243,6 +249,8 @@ export const reportsService = {
           client_name: client.name,
           niche: client.niche,
           period_label: periodLabel,
+          start_date: options?.startDate ?? '',
+          end_date: options?.endDate ?? '',
           primary_color: client.brand_colors.primary,
           report_profile: reportProfile,
           google_ads_id: client.google_ads_id,
@@ -259,8 +267,9 @@ export const reportsService = {
             roas: m.roas,
             sessions: m.sessions,
           })),
+          ads_insights: options?.adsInsights ?? null,
         }),
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(15000),
       })
 
       if (response.ok) {
